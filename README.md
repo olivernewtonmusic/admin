@@ -1,7 +1,7 @@
 # Song requests admin
 
-Oliver Newton's admin page for song requests. Customers pick songs at
-[olivernewton.uk/requests](https://olivernewton.uk/requests/) with a 4-digit PIN. Everything (customers, PINs,
+Oliver Newton's admin page for song requests, served at [admin.olivernewton.uk](https://admin.olivernewton.uk/).
+Customers pick songs at [portal.olivernewton.uk](https://portal.olivernewton.uk/) (the `portal` repo) with a 4-digit PIN. Everything (customers, PINs,
 requests and the rekordbox library) lives in one Google Sheet, run by the Apps Script in `apps-script/Code.gs`.
 
 | File | What it is |
@@ -27,7 +27,7 @@ You now have three tabs: **Customers**, **Requests** and **Library**.
 ### 2. Turn it into a web app
 1. In Apps Script: **Deploy > New deployment**. Click the gear and choose **Web app**.
 2. Execute as: **Me**. Who has access: **Anyone**. Press **Deploy** and copy the **Web app URL** (it ends in `/exec`).
-3. Paste that URL into `config.js` here and into `requests/config.js` in the olivernewton.uk repo.
+3. Paste that URL into `config.js` here and into `config.js` in the `portal` repo.
 
 When you change `Code.gs` later: **Deploy > Manage deployments > pencil > Version: New version > Deploy**.
 The URL stays the same.
@@ -40,6 +40,15 @@ The URL stays the same.
 ### 4. Add a customer
 **Customers > New customer**, fill in their details, then **Send on WhatsApp**. The message has a link
 that logs them straight in, plus the PIN for next time.
+
+### Web addresses
+Both sites are GitHub Pages with their own domain (the `CNAME` file in each repo). In Cloudflare's DNS for
+olivernewton.uk there are two CNAME records, both **DNS only** (grey cloud) so GitHub can issue the HTTPS certificate:
+
+| Name | Target |
+| --- | --- |
+| `portal` | `olivernewtonmusic.github.io` |
+| `admin` | `olivernewtonmusic.github.io` |
 
 ## Using it
 - **Their list**: change a request's status (New, Added, Played, Can't get). Customers see "Oliver's got it" when
