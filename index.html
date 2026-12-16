@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Requests admin | Oliver Newton</title>
+<title>Admin | Oliver Newton</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#07070c">
 <link rel="icon" href="favicon.ico">
@@ -73,6 +73,15 @@
     .top-in{gap:.5rem}
     .brand b,.brand span{display:none}
     .tabs a{padding:.5rem .5rem;font-size:.92rem}
+  }
+  /* Phones: logo and buttons on one row, the four tabs on a row of their own */
+  @media (max-width:560px){
+    :root{--top:100px}
+    .top-in{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:54px 46px;gap:0 .5rem;height:auto}
+    .tabs{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:0}
+    .tabs a{padding:.5rem .35rem;font-size:.9rem}
+    .tabs a[aria-current=page]::after{left:.35rem;right:.35rem}
+    .top-actions{grid-column:3;grid-row:1}
   }
 
   main{padding-block:clamp(1.5rem,4vw,2.5rem) 5rem}
@@ -195,6 +204,52 @@
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.err{border-color:rgba(255,129,151,.6)}
 
+  /* Campaigns */
+  .camp-bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:1.25rem}
+  .camp-bar select{min-height:44px;width:15rem;max-width:100%}
+  .camp-bar .name{flex:1;min-width:12rem;min-height:44px}
+  .camp-grid{display:grid;gap:1.25rem}
+  .camp-grid > *{min-width:0}
+  @media (min-width:960px){.camp-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:start}.camp-preview{position:sticky;top:calc(var(--top) + 1rem)}}
+  .camp-edit{display:grid;gap:1.25rem}
+  @media (max-width:959px){.camp-preview{order:-1}}
+  @media (max-width:560px){.camp-bar select,.camp-bar .name{flex:1 1 100%;width:100%}.camp-bar .btn{flex:1}}
+  .camp-edit h2,.camp-post h2{margin-bottom:1rem}
+  .camp-preview{display:grid;gap:.75rem}
+  .camp-preview canvas{display:block;width:auto;max-width:100%;max-height:calc(100vh - var(--top) - 11rem);margin-inline:auto;border-radius:14px;border:1px solid var(--line);background:var(--bg-2);object-fit:contain}
+  .fmt-tabs{display:flex;gap:.3rem;padding:.3rem;border:1px solid var(--line);border-radius:999px;background:var(--bg-2);justify-self:center;max-width:100%;overflow-x:auto}
+  .fmt-tabs button{min-height:38px;padding:.35rem 1rem;border:0;border-radius:999px;background:none;color:var(--muted);font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap}
+  .fmt-tabs button[aria-selected=true]{background:var(--bg-3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-2)}
+  .camp-dl{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center}
+  .fmt-use{text-align:center;font-size:.88rem}
+  .photo-pick{display:flex;flex-wrap:wrap;gap:.5rem;margin:.1rem 0 .85rem}
+  .photo-pick button{width:64px;height:64px;padding:0;border:2px solid var(--line-2);border-radius:12px;overflow:hidden;background:var(--bg);cursor:pointer}
+  .photo-pick button img{width:100%;height:100%;object-fit:cover;display:block}
+  .photo-pick button.txt{width:auto;padding:0 .9rem;color:var(--muted);font-weight:700;font-size:.88rem}
+  .photo-pick button[aria-pressed=true]{border-color:var(--mint);box-shadow:0 0 0 3px rgba(16,218,164,.25);color:var(--ink)}
+  .range{display:grid;grid-template-columns:5.5rem minmax(0,1fr);align-items:center;gap:.6rem;font-size:.86rem;font-weight:700;color:#d6d6e4}
+  .range input{accent-color:var(--mint);width:100%}
+  .cap-acts{display:flex;flex-wrap:wrap;gap:.5rem;margin:-.35rem 0 .85rem}
+  .count{font-size:.85rem;color:var(--muted)}
+  .count.warn{color:var(--amber);font-weight:700}
+  .camp-post{display:grid;gap:1.25rem;margin-top:1.25rem}
+  @media (min-width:960px){.camp-post{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}}
+  .camp-post .muted{font-size:.93rem}
+  .applinks{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.9rem}
+  .result{margin-top:.9rem;padding-top:.8rem;border-top:1px solid var(--line);font-weight:700}
+  .result a{color:var(--mint)}
+  .text-link{padding:.3rem 0;border:0;background:none;color:var(--muted);font-weight:700;font-size:.88rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  .group-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.6rem;padding:.45rem 0;border-top:1px solid var(--line)}
+  .group-row input{width:20px;height:20px;accent-color:var(--mint)}
+  .group-row .g-name{font-weight:700;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .group-row input:checked ~ .g-name{color:var(--muted);text-decoration:line-through}
+  .group-add{display:grid;gap:.5rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
+  .group-sum{margin:-.6rem 0 .6rem;color:var(--mint);font-weight:700;font-size:.9rem}
+  .how{margin:.25rem 0 1rem;padding-left:1.2rem;color:#d6d6e4;font-size:.93rem}
+  .how li{margin-bottom:.4rem}
+  .how a{color:var(--mint)}
+  .how code{font-size:.85em;padding:.05rem .3rem;border-radius:5px;background:var(--bg)}
+
   @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
   /* Printing a customer's list for the gig */
@@ -213,7 +268,7 @@
 <body>
 <header class="top">
   <div class="wrap top-in">
-    <a class="brand" href="#customers" aria-label="Requests admin home">
+    <a class="brand" href="#customers" aria-label="Admin home">
       <img src="images/logo.png" alt="" width="425" height="409" onerror="this.remove()">
       <b translate="no">OLIVER NEWTON</b><span>Admin</span>
     </a>
@@ -221,6 +276,7 @@
       <a href="#customers" data-tab="customers">Customers</a>
       <a href="#requests" data-tab="requests">Requests <span class="badge" id="newBadge" hidden></span></a>
       <a href="#library" data-tab="library">Library</a>
+      <a href="#campaigns" data-tab="campaigns">Campaigns</a>
     </nav>
     <div class="top-actions" id="topActions" hidden>
       <a class="icon-btn" id="sheetLink" href="#" target="_blank" rel="noopener" title="Open the Google Sheet" aria-label="Open the Google Sheet">
@@ -323,6 +379,73 @@
     </div>
   </section>
 
+  <section id="vCampaigns" hidden aria-labelledby="campTitle">
+    <div class="head"><div><h1 id="campTitle">Campaigns</h1><p class="muted">Make a poster, write the caption once, then post it everywhere.</p></div></div>
+    <div class="camp-bar">
+      <label class="sr" for="campOpen">Open a saved campaign</label>
+      <select class="input" id="campOpen"></select>
+      <label class="sr" for="cName">Campaign name</label>
+      <input class="input name" id="cName" maxlength="120" placeholder="Campaign name, e.g. Christmas parties">
+      <button class="btn btn-grad" type="button" id="campSave">Save</button>
+      <button class="btn btn-ghost" type="button" id="campNew">New</button>
+      <button class="btn btn-danger" type="button" id="campDelete" hidden>Delete</button>
+    </div>
+    <div class="camp-grid">
+      <div class="camp-edit">
+        <div class="card">
+          <h2>Poster</h2>
+          <label class="field">Small line on top<input id="cEyebrow" maxlength="40" placeholder="Now booking"></label>
+          <label class="field">Headline<textarea id="cHeadline" maxlength="90" rows="2" style="min-height:4.2rem"></textarea><small>Press Enter to choose where the line breaks.</small></label>
+          <label class="field">Line under it<input id="cSubline" maxlength="80"></label>
+          <label class="field">Details<input id="cDetails" maxlength="90" placeholder="Dates, prices, what's on offer"></label>
+          <label class="field">Web address or contact<input id="cLink" maxlength="60"></label>
+          <div class="field" style="margin-bottom:.3rem">Photo</div>
+          <div class="photo-pick" id="photoPick"></div>
+          <input type="file" id="photoFile" accept="image/*" hidden>
+          <div id="focusRow">
+            <label class="range">Left / right<input type="range" id="cFx" min="0" max="100"></label>
+            <label class="range">Up / down<input type="range" id="cFy" min="0" max="100"></label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Caption</h2>
+          <label class="field">Caption<textarea id="cCaption" rows="7" maxlength="2400"></textarea></label>
+          <div class="cap-acts">
+            <button class="btn btn-ghost btn-sm" type="button" id="capCopy">Copy caption</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="capRebuild">Rewrite from the poster</button>
+          </div>
+          <label class="field">Hashtags<input id="cTags" maxlength="400"><small>Added to the end of every caption. Remembered on this device.</small></label>
+          <p class="count" id="capCount" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="camp-preview">
+        <div class="fmt-tabs" id="fmtTabs" role="tablist" aria-label="Poster size"></div>
+        <canvas id="posterCv" width="1080" height="1350" role="img" aria-label="Poster preview"></canvas>
+        <p class="muted fmt-use" id="fmtUse"></p>
+        <div class="camp-dl">
+          <button class="btn btn-ghost btn-sm" type="button" id="dlOne">Download this size</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="dlAll">Download all 4 sizes</button>
+        </div>
+      </div>
+    </div>
+    <div class="camp-post">
+      <div class="card"><h2>Facebook &amp; Instagram</h2><div id="metaBox"></div></div>
+      <div class="card"><h2>Everywhere else</h2><div id="shareBox"></div></div>
+      <div class="card">
+        <h2>Facebook groups</h2>
+        <p class="group-sum" id="groupSum"></p>
+        <div id="groupList"></div>
+        <form class="group-add" id="groupForm" novalidate>
+          <label class="sr" for="gName">Group name</label>
+          <input class="input" id="gName" maxlength="120" placeholder="Group name (optional)">
+          <label class="sr" for="gUrl">Group address</label>
+          <input class="input" id="gUrl" type="url" placeholder="https://www.facebook.com/groups/…">
+          <button class="btn btn-ghost btn-sm" type="submit">Add group</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
   <div class="empty" id="vLoading" hidden>Loading…</div>
 </main>
 
@@ -364,10 +487,34 @@
   </form>
 </dialog>
 
+<dialog id="metaDlg" aria-labelledby="metaDlgTitle">
+  <form class="dlg" id="metaForm" novalidate>
+    <div class="dlg-head">
+      <h2 id="metaDlgTitle">Connect Facebook &amp; Instagram</h2>
+      <button class="x" type="button" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <ol class="how">
+      <li>Your Instagram must be a <b>professional</b> account (Creator or Business) linked to your Facebook Page.</li>
+      <li>At <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com/apps</a>, make an app. Choose the use case for managing Pages, and add the Instagram one too. Then copy the <b>App ID</b> and <b>App secret</b> from App settings &gt; Basic.</li>
+      <li>Open the <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer</a>, pick your app, choose <b>Get User Access Token</b> and tick <code>pages_show_list</code>, <code>pages_manage_posts</code>, <code>pages_read_engagement</code>, <code>business_management</code>, <code>instagram_basic</code> and <code>instagram_content_publish</code>. Choose your Page and Instagram when Facebook asks, then copy the token.</li>
+    </ol>
+    <label class="field">App ID<input id="mAppId" inputmode="numeric" autocomplete="off" maxlength="40"></label>
+    <label class="field">App secret<input id="mSecret" type="password" autocomplete="off" maxlength="100"></label>
+    <label class="field">Access token<textarea id="mToken" autocomplete="off" maxlength="2000" rows="3" style="min-height:4.5rem"></textarea><small>Swapped for a Page token that doesn't run out, and kept in the Apps Script, not in this browser.</small></label>
+    <label class="field" id="mPageField" hidden>Page<select id="mPage"></select></label>
+    <p class="msg" id="metaMsg" role="alert"></p>
+    <div class="dlg-foot">
+      <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+      <button class="btn btn-grad" type="submit" id="metaGo">Connect</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
 <script src="rekordbox.js"></script>
+<script src="poster.js"></script>
 <script>
 (() => {
   'use strict';
@@ -459,7 +606,7 @@
   /* ---------- login ---------- */
   function showLogin(msg) {
     A.data = null;
-    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vLoading'].forEach(id => { $(id).hidden = true; });
+    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vCampaigns', 'vLoading'].forEach(id => { $(id).hidden = true; });
     $('vLogin').hidden = false;
     $('tabs').hidden = true; $('topActions').hidden = true;
     $('apiField').hidden = !!String(window.SONG_REQUESTS_API || '').trim();
@@ -472,6 +619,11 @@
     e.preventDefault();
     const url = $('apiField').hidden ? A.api : $('apiInput').value.trim();
     if (!/^https?:\/\/\S+/.test(url)) { $('loginMsg').textContent = 'Paste the web app URL from Apps Script first.'; return; }
+    const wrongUrl = /docs\.google\.com\/spreadsheets/.test(url) ? 'That\u2019s the Google Sheet\u2019s address. You need the web app URL: in Apps Script, Deploy > Manage deployments. It ends in /exec.'
+      : /\/dev(\?|#|$)/.test(url) ? 'That\u2019s the test URL ending in /dev. Copy the one ending in /exec from Deploy > Manage deployments.'
+      : !/\/exec(\?|#|$)/.test(url) ? 'That isn\u2019t the web app URL. In Apps Script use Deploy > Manage deployments and copy the Web app URL. It ends in /exec.'
+      : '';
+    if (wrongUrl) { $('loginMsg').textContent = wrongUrl; return; }
     if (!$('pwInput').value) { $('loginMsg').textContent = 'Type your password.'; return; }
     A.api = url;
     A.pw = $('pwInput').value;
@@ -515,15 +667,17 @@
     if (!A.data) return;
     const h = location.hash.replace(/^#/, '') || 'customers';
     const [view, arg] = h.split('/');
-    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vLoading', 'vLogin'].forEach(id => { $(id).hidden = true; });
+    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vCampaigns', 'vLoading', 'vLogin'].forEach(id => { $(id).hidden = true; });
     const tab = view === 'customer' ? 'customers' : view;
     document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (view === 'customer') { $('vCustomer').hidden = false; renderCustomer(arg); }
     else if (view === 'requests') { $('vRequests').hidden = false; renderRequests(); }
     else if (view === 'library') { $('vLibrary').hidden = false; renderLibrary(); }
+    else if (view === 'campaigns') { $('vCampaigns').hidden = false; window.Campaigns.show(); }
     else { $('vCustomers').hidden = false; renderCustomers(); }
   }
-  function render() { route(); }
+  // The background refresh redraws the current view, except Campaigns, which keeps what you're typing.
+  function render() { if (location.hash.replace(/^#/, '').split('/')[0] !== 'campaigns') route(); }
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
 
   /* ---------- customers ---------- */
@@ -850,6 +1004,8 @@
     }
   });
 
+  window.Admin = { api, toast, fail, esc };
+
   /* ---------- start ---------- */
   (async () => {
     if (!A.api || !A.pw) { showLogin(); return; }
@@ -859,5 +1015,6 @@
   })();
 })();
 </script>
+<script src="campaigns.js"></script>
 </body>
 </html>

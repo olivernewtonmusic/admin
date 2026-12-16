@@ -59,7 +59,27 @@ const SCHEMA = {
     ['added', 'Added', 'text'],
     ['files', 'Files', 'text'],
   ],
+  Campaigns: [
+    ['id', 'ID', 'text'],
+    ['time', 'Created', 'when'],
+    ['name', 'Name', 'text'],
+    ['headline', 'Headline', 'text'],
+    ['caption', 'Caption', 'text'],
+    ['facebook', 'Facebook post', 'text'],
+    ['instagram', 'Instagram post', 'text'],
+    ['groups', 'Groups done', 'text'],
+    ['status', 'Status'],
+    ['design', 'Design', 'text'],
+  ],
+  Groups: [
+    ['id', 'ID', 'text'],
+    ['name', 'Name', 'text'],
+    ['url', 'URL', 'text'],
+    ['added', 'Added', 'when'],
+  ],
 };
+// Facebook Graph API. Meta supports each version for about two years; bump this when they retire it.
+const GRAPH = 'https://graph.facebook.com/v26.0/';
 const LIB_KEYS = SCHEMA.Library.map(c => c[0]);
 const TYPES = { must: 'Must play', want: 'Would like', avoid: 'Do not play' };
 const STATUSES = ['New', 'Added', 'Played', "Can't get"];
@@ -81,6 +101,16 @@ const ACTIONS = {
   deleteRequest: deleteRequest,
   adminLibrary: adminLibrary,
   uploadLibrary: uploadLibrary,
+  // campaigns (admin)
+  campaigns: campaigns,
+  saveCampaign: saveCampaign,
+  deleteCampaign: deleteCampaign,
+  saveGroup: saveGroup,
+  deleteGroup: deleteGroup,
+  markGroup: markGroup,
+  metaConnect: metaConnect,
+  metaDisconnect: metaDisconnect,
+  postMeta: postMeta,
 };
 
 class Problem extends Error {
@@ -407,6 +437,259 @@ function admin_(req) {
   }
 }
 
+/* ---------- campaigns ---------- */
+
+function campaigns(req) {
+  admin_(req);
+  return {
+    campaigns: rows_(tab_('Campaigns')).filter(c => c.id).map(publicCampaign_).reverse(),
+    groups: rows_(tab_('Groups')).filter(g => g.id && g.url).map(g => ({ id: g.id, name: g.name, url: g.url })),
+    meta: metaStatus_(),
+  };
+}
+
+function publicCampaign_(c) {
+  let groups = [];
+  try { groups = JSON.parse(c.groups || '[]'); } catch (e) { groups = []; }
+  return {
+    id: c.id, time: c.time, name: c.name, headline: c.headline, caption: c.caption,
+    facebook: c.facebook, instagram: c.instagram, groups: groups, status: c.status || 'Draft', design: c.design,
+  };
+}
+
+function saveCampaign(req) {
+  admin_(req);
+  return withLock_(() => {
+    const c = req.campaign || {};
+    const t = tab_('Campaigns');
+    const data = {
+      name: clip_(c.name, 120), headline: clip_(c.headline, 200), caption: clip_(c.caption, 2400), design: clip_(c.design, 20000),
+    };
+    if (!data.name) data.name = data.headline || 'Untitled campaign';
+    const existing = c.id ? rows_(t).find(x => x.id === String(c.id)) : null;
+    let id;
+    if (existing) {
+      updateRow_(t, existing, data);
+      id = existing.id;
+    } else {
+      id = 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+      addRow_(t, Object.assign({ id: id, time: new Date(), status: 'Draft', groups: '[]' }, data));
+    }
+    return { campaign: publicCampaign_(rows_(t).find(x => x.id === id)) };
+  });
+}
+
+function deleteCampaign(req) {
+  admin_(req);
+  return withLock_(() => {
+    const t = tab_('Campaigns');
+    const row = rows_(t).find(x => x.id === String(req.id || ''));
+    if (row) t.sh.deleteRow(row._row);
+    return { deleted: String(req.id || '') };
+  });
+}
+
+function saveGroup(req) {
+  admin_(req);
+  return withLock_(() => {
+    const g = req.group || {};
+    const url = clip_(g.url, 300);
+    if (!/^https:\/\/(www\.|m\.|web\.)?facebook\.com\/groups\/[^\s]+$/i.test(url)) {
+      throw new Problem('Paste the group\u2019s address, like https://www.facebook.com/groups/wiganevents');
+    }
+    const t = tab_('Groups');
+    if (rows_(t).some(x => x.url === url)) throw new Problem('That group is already on the list.');
+    const id = 'g' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    addRow_(t, { id: id, name: clip_(g.name, 120) || url.replace(/^.*\/groups\//i, '').replace(/\/.*$/, ''), url: url, added: new Date() });
+    return { groups: rows_(t).filter(x => x.id && x.url).map(x => ({ id: x.id, name: x.name, url: x.url })) };
+  });
+}
+
+function deleteGroup(req) {
+  admin_(req);
+  return withLock_(() => {
+    const t = tab_('Groups');
+    const row = rows_(t).find(x => x.id === String(req.id || ''));
+    if (row) t.sh.deleteRow(row._row);
+    return { groups: rows_(t).filter(x => x.id && x.url).map(x => ({ id: x.id, name: x.name, url: x.url })) };
+  });
+}
+
+function markGroup(req) {
+  admin_(req);
+  return withLock_(() => {
+    const t = tab_('Campaigns');
+    const row = rows_(t).find(x => x.id === String(req.id || ''));
+    if (!row) throw new Problem('Save the campaign first.', 'gone');
+    let done = [];
+    try { done = JSON.parse(row.groups || '[]'); } catch (e) { done = []; }
+    const gid = String(req.groupId || '');
+    done = done.filter(x => x !== gid);
+    if (req.done) done.push(gid);
+    updateRow_(t, row, { groups: JSON.stringify(done) });
+    return { campaign: publicCampaign_(rows_(t).find(x => x.id === row.id)) };
+  });
+}
+
+/* Facebook Page + Instagram. The tokens live in Script Properties, never in the web page. */
+
+function metaStatus_() {
+  const p = PropertiesService.getScriptProperties();
+  return {
+    connected: !!p.getProperty('META_PAGE_TOKEN'),
+    page: p.getProperty('META_PAGE_NAME') || '',
+    instagram: p.getProperty('META_IG_USERNAME') || '',
+    hasInstagram: !!p.getProperty('META_IG_ID'),
+  };
+}
+
+function metaConnect(req) {
+  admin_(req);
+  const appId = clip_(req.appId, 40);
+  const secret = clip_(req.appSecret, 100);
+  const token = clip_(req.userToken, 2000);
+  if (!appId || !secret || !token) throw new Problem('Fill in the App ID, the App secret and the access token.');
+  const ex = graph_('GET', 'oauth/access_token', { grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: token });
+  const pages = (graph_('GET', 'me/accounts', {
+    fields: 'id,name,access_token,instagram_business_account{id,username}', limit: '100', access_token: ex.access_token,
+  }).data) || [];
+  if (!pages.length) throw new Problem('That token can\u2019t see any Facebook Pages. When you make it, tick pages_show_list and choose your Page.');
+  const page = req.pageId ? pages.find(x => x.id === String(req.pageId)) : pages.length === 1 ? pages[0] : null;
+  if (!page) {
+    return { choose: pages.map(x => ({ id: x.id, name: x.name, instagram: x.instagram_business_account ? x.instagram_business_account.username || 'linked' : '' })) };
+  }
+  const ig = page.instagram_business_account || {};
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('META_PAGE_ID', page.id);
+  props.setProperty('META_PAGE_NAME', page.name || '');
+  props.setProperty('META_PAGE_TOKEN', page.access_token);
+  props.setProperty('META_IG_ID', ig.id || '');
+  props.setProperty('META_IG_USERNAME', ig.username || '');
+  props.setProperty('META_USER_TOKEN', ex.access_token);
+  return { meta: metaStatus_() };
+}
+
+function metaDisconnect(req) {
+  admin_(req);
+  const props = PropertiesService.getScriptProperties();
+  ['META_PAGE_ID', 'META_PAGE_NAME', 'META_PAGE_TOKEN', 'META_IG_ID', 'META_IG_USERNAME', 'META_USER_TOKEN']
+    .forEach(k => props.deleteProperty(k));
+  return { meta: metaStatus_() };
+}
+
+function postMeta(req) {
+  admin_(req);
+  const props = PropertiesService.getScriptProperties();
+  const pageId = props.getProperty('META_PAGE_ID');
+  const pageToken = props.getProperty('META_PAGE_TOKEN');
+  const igId = props.getProperty('META_IG_ID');
+  if (!pageToken) throw new Problem('Connect Facebook and Instagram first.', 'nometa');
+  const wantFb = !!req.facebook;
+  const wantIg = !!req.instagram;
+  if (!wantFb && !wantIg) throw new Problem('Tick Facebook, Instagram or both.');
+  if (wantIg && !igId) throw new Problem('No Instagram professional account is linked to your Facebook Page.');
+  const caption = clip_(req.caption, 2200);
+  let bytes;
+  try { bytes = Utilities.base64Decode(String(req.image || '')); } catch (e) { bytes = null; }
+  if (!bytes || bytes.length < 1000) throw new Problem('The poster didn\u2019t arrive. Try again.');
+  if (bytes.length > 8000000) throw new Problem('The poster is too big for Instagram (8 MB).');
+  const blob = Utilities.newBlob(bytes, 'image/jpeg', 'poster.jpg');
+  const out = { facebook: '', instagram: '', errors: [] };
+
+  // Facebook: posts the photo, or uploads it hidden so Instagram has a public address to fetch it from.
+  let photo = null;
+  try {
+    photo = graph_('POST', pageId + '/photos', {
+      source: blob, message: wantFb ? caption : '', published: wantFb ? 'true' : 'false', access_token: pageToken,
+    });
+    if (wantFb) out.facebook = 'https://www.facebook.com/' + (photo.post_id || photo.id);
+  } catch (e) {
+    if (!(e instanceof Problem)) throw e;
+    out.errors.push('Facebook: ' + e.message);
+  }
+
+  if (wantIg && !photo) {
+    out.errors.push('Instagram: not posted, because Instagram fetches the picture from the Facebook upload.');
+  } else if (wantIg) {
+    try {
+      const info = graph_('GET', photo.id, { fields: 'images', access_token: pageToken });
+      const biggest = (info.images || []).slice().sort((a, b) => b.width - a.width)[0];
+      if (!biggest || !biggest.source) throw new Problem('Facebook didn\u2019t give back a picture address for Instagram.');
+      const box = graphIg_('POST', igId + '/media', { image_url: biggest.source, caption: caption });
+      let status = '';
+      for (let i = 0; i < 15; i++) {
+        status = graphIg_('GET', box.id, { fields: 'status_code' }).status_code;
+        if (status === 'FINISHED' || status === 'ERROR' || status === 'EXPIRED') break;
+        Utilities.sleep(2000);
+      }
+      if (status !== 'FINISHED') throw new Problem('Instagram couldn\u2019t process the picture (' + (status || 'no answer') + ').');
+      const published = graphIg_('POST', igId + '/media_publish', { creation_id: box.id });
+      let link = '';
+      try { link = graphIg_('GET', published.id, { fields: 'permalink' }).permalink; } catch (e) { link = ''; }
+      out.instagram = link || 'https://www.instagram.com/' + (props.getProperty('META_IG_USERNAME') || '');
+    } catch (e) {
+      if (!(e instanceof Problem)) throw e;
+      out.errors.push('Instagram: ' + e.message);
+    }
+  }
+
+  if (req.id) {
+    withLock_(() => {
+      const t = tab_('Campaigns');
+      const row = rows_(t).find(x => x.id === String(req.id));
+      if (!row) return;
+      const patch = {};
+      if (out.facebook) patch.facebook = out.facebook;
+      if (out.instagram) patch.instagram = out.instagram;
+      if (out.facebook || out.instagram) patch.status = 'Posted';
+      updateRow_(t, row, patch);
+      out.campaign = publicCampaign_(rows_(t).find(x => x.id === row.id));
+    });
+  }
+  return out;
+}
+
+function graph_(method, path, params) {
+  const opts = { method: method === 'GET' ? 'get' : 'post', muteHttpExceptions: true };
+  let url = GRAPH + path;
+  if (method === 'GET') {
+    url += '?' + Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+  } else {
+    opts.payload = params;
+  }
+  const res = UrlFetchApp.fetch(url, opts);
+  let body;
+  try { body = JSON.parse(res.getContentText()); } catch (e) { body = null; }
+  if (!body) throw new Problem('Facebook sent back something unexpected (' + res.getResponseCode() + ').', 'meta');
+  if (body.error) {
+    const p = new Problem('Facebook said: ' + (body.error.error_user_msg || body.error.message || 'unknown error'), 'meta');
+    p.meta = body.error;
+    throw p;
+  }
+  return body;
+}
+
+// Instagram calls try the Page token first, then the user token if Meta says the Page token can't do it.
+// Whichever works is used for the rest of the post.
+let igTokenFirst_ = 0;
+function graphIg_(method, path, params) {
+  const props = PropertiesService.getScriptProperties();
+  const tokens = [props.getProperty('META_PAGE_TOKEN'), props.getProperty('META_USER_TOKEN')].filter(Boolean);
+  if (igTokenFirst_ && tokens.length > 1) tokens.reverse();
+  let last = null;
+  for (let i = 0; i < tokens.length; i++) {
+    try {
+      const out = graph_(method, path, Object.assign({}, params, { access_token: tokens[i] }));
+      if (tokens[i] === props.getProperty('META_USER_TOKEN') && tokens.length > 1) igTokenFirst_ = 1;
+      return out;
+    } catch (e) {
+      last = e;
+      if (!(e instanceof Problem) || !e.meta || [10, 100, 190, 200].indexOf(Number(e.meta.code)) < 0) throw e;
+    }
+  }
+  throw last || new Problem('Facebook and Instagram aren\u2019t connected.', 'nometa');
+}
+
 /* ---------- sheet menu (run from inside the Google Sheet) ---------- */
 
 function onOpen() {
@@ -422,7 +705,7 @@ function setupSheet() {
   Object.keys(SCHEMA).forEach(name => setupTab_(ss, name));
   const blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
-  ss.toast('Customers, Requests and Library tabs are ready.', 'Song requests');
+  ss.toast('Customers, Requests, Library, Campaigns and Groups tabs are ready.', 'Song requests');
 }
 
 function setAdminPassword() {
