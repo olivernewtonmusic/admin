@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Requests admin | Oliver Newton</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#07070c">
+<link rel="icon" href="https://olivernewton.uk/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Admin for the song request portal. Same look as olivernewton.uk, tuned for getting jobs done:
+     flat panels, the gradient only on the main action of each screen. */
+  :root{
+    color-scheme:dark;
+    --bg:#07070c;--bg-2:#141417;--bg-3:#1c1c22;
+    --ink:#f5f5fa;--muted:#a6a6bc;
+    --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.18);--line-ctl:rgba(255,255,255,.38);
+    --mint:#10daa4;--azure:#3ea8ff;--violet:#9b6bff;--rose:#ff8197;--amber:#ffc35c;
+    --grad:linear-gradient(110deg,#10daa4 0%,#3ea8ff 52%,#9b6bff 100%);
+    --gutter:clamp(1rem,4vw,2.5rem);
+    --edge:max(var(--gutter),env(safe-area-inset-left),env(safe-area-inset-right));
+    --display:'Unbounded','Arial Black',system-ui,sans-serif;
+    --body:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+    --top:64px;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:1rem;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:clip}
+  h1,h2,h3,p,ul,ol{margin:0}
+  ul{padding:0;list-style:none}
+  a{color:inherit}
+  button,input,select,textarea{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+  .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  .wrap{width:min(1180px,100% - 2*var(--edge));margin-inline:auto}
+  h1{font-family:var(--display);font-weight:700;font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.05;letter-spacing:-.03em}
+  h2{font-family:var(--display);font-weight:600;font-size:1.15rem;letter-spacing:-.01em}
+  .muted{color:var(--muted)}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;padding:.6rem 1.2rem;border-radius:999px;border:1px solid transparent;font-weight:700;font-size:.95rem;line-height:1.2;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background-position .5s,background-color .2s,border-color .2s,opacity .2s}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn-grad{background:var(--grad);background-size:160% 100%;color:#07070c}
+  .btn-grad:hover{background-position:100% 0}
+  .btn-ghost{background:transparent;border-color:var(--line-ctl)}
+  .btn-ghost:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.6)}
+  .btn-danger{background:transparent;border-color:rgba(255,129,151,.5);color:var(--rose)}
+  .btn-danger:hover{background:rgba(255,129,151,.1)}
+  .btn-sm{min-height:38px;padding:.4rem .9rem;font-size:.88rem}
+
+  /* Top bar */
+  .top{position:sticky;top:0;z-index:40;background:rgba(7,7,12,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+  .top-in{display:flex;align-items:center;gap:1.5rem;height:var(--top)}
+  .brand{display:inline-flex;align-items:center;gap:.6rem;text-decoration:none;flex-shrink:0}
+  .brand img{height:36px;width:auto}
+  .brand b{font-family:var(--display);font-weight:600;font-size:.9rem;letter-spacing:.04em}
+  .brand span{color:var(--muted);font-weight:700;font-size:.85rem}
+  .tabs{display:flex;gap:.25rem;flex:1}
+  .tabs a{position:relative;display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:.5rem .75rem;color:var(--muted);font-weight:700;text-decoration:none}
+  .tabs a:hover{color:var(--ink)}
+  .tabs a[aria-current=page]{color:var(--ink)}
+  .tabs a[aria-current=page]::after{content:'';position:absolute;left:.75rem;right:.75rem;bottom:2px;height:2px;border-radius:2px;background:var(--grad)}
+  .tabs .badge{display:inline-grid;place-items:center;min-width:1.35rem;height:1.35rem;padding:0 .35rem;border-radius:999px;background:var(--mint);color:#07070c;font-size:.75rem;font-weight:800}
+  .top-actions{display:flex;align-items:center;gap:.25rem}
+  .icon-btn{display:inline-grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer;text-decoration:none}
+  .icon-btn:hover{color:var(--ink);background:rgba(255,255,255,.07)}
+  .icon-btn.spin svg{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (max-width:760px){
+    .top-in{gap:.5rem}
+    .brand b,.brand span{display:none}
+    .tabs a{padding:.5rem .5rem;font-size:.92rem}
+  }
+
+  main{padding-block:clamp(1.5rem,4vw,2.5rem) 5rem}
+  .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.5rem}
+  .head p{margin-top:.35rem}
+
+  /* Forms */
+  .field{display:grid;gap:.3rem;margin-bottom:.85rem;font-size:.86rem;font-weight:700;color:#d6d6e4}
+  .field input,.field textarea,.field select,.input{width:100%;min-height:46px;padding:.55rem .8rem;border:1px solid var(--line-ctl);border-radius:12px;background:var(--bg);font-size:1rem;font-weight:500}
+  .field textarea{min-height:5.5rem;resize:vertical}
+  .field input:focus,.field textarea:focus,.field select:focus,.input:focus{outline:none;border-color:var(--mint);box-shadow:0 0 0 3px rgba(16,218,164,.2)}
+  .field small{font-weight:500;color:var(--muted)}
+  select{-webkit-appearance:none;appearance:none;padding-right:2.2rem!important;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a6a6bc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right .85rem center;cursor:pointer;font-weight:700}
+  .check{display:flex;align-items:center;gap:.6rem;min-height:44px;font-weight:700;cursor:pointer}
+  .check input{width:20px;height:20px;accent-color:var(--mint)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 .8rem}
+  .grid3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:0 .8rem}
+  @media (max-width:560px){.grid3{grid-template-columns:1fr 1fr}.grid3 > :first-child{grid-column:1/-1}}
+  .msg{min-height:1.4em;color:var(--rose);font-weight:700;font-size:.92rem}
+  .pin-row{display:flex;gap:.5rem;align-items:center}
+  .pin-row input{font-family:var(--display);font-size:1.3rem;letter-spacing:.3em;max-width:9rem}
+
+  /* Login */
+  .login{display:grid;place-items:center;min-height:calc(100vh - var(--top) - 6rem)}
+  .login .card{width:min(26rem,100%)}
+  .login h1{margin:.4rem 0 1.4rem}
+  .eyebrow{font-weight:800;font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mint)}
+  .card{background:var(--bg-2);border:1px solid var(--line);border-radius:20px;padding:clamp(1.2rem,3vw,1.75rem)}
+  .login .btn{width:100%;margin-top:.4rem}
+
+  /* Customers */
+  .toolbar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+  .toolbar .input{min-height:44px;width:16rem;max-width:100%}
+  @media (max-width:560px){.head .toolbar{width:100%}.toolbar .input{flex:1;width:auto}}
+  .section-label{margin:1.75rem 0 .6rem;font-size:.75rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .cust-list{display:grid;gap:.6rem}
+  .cust{display:grid;grid-template-columns:4.2rem minmax(0,1fr) auto;align-items:center;gap:1rem;width:100%;padding:.85rem 1rem;border:1px solid var(--line);border-radius:16px;background:var(--bg-2);text-align:left;text-decoration:none;cursor:pointer;transition:border-color .15s,background .15s}
+  .cust:hover{border-color:var(--line-2);background:var(--bg-3)}
+  .cust.past{opacity:.62}
+  .when{display:grid;place-items:center;align-content:center;height:4rem;border-radius:12px;background:var(--bg);line-height:1}
+  .when b{font-family:var(--display);font-size:1.35rem}
+  .when span{margin-top:.25rem;font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .when.none span{margin:0;letter-spacing:.06em}
+  .cust-main b{display:block;font-size:1.05rem}
+  .cust-main span{display:block;color:var(--muted);font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cust-side{text-align:right;font-size:.88rem;color:var(--muted)}
+  .cust-side .pin{display:block;font-family:var(--display);font-weight:600;font-size:1.05rem;letter-spacing:.14em;color:var(--ink)}
+  .cust-side .new{color:var(--mint);font-weight:800}
+  .off{color:var(--rose);font-weight:800}
+  .empty{padding:2.5rem 1rem;text-align:center;color:var(--muted);border:1px dashed var(--line-2);border-radius:16px}
+  @media (max-width:560px){.cust{grid-template-columns:3.6rem minmax(0,1fr)}.cust-side{grid-column:2;text-align:left}.cust-side .pin{display:inline;margin-right:.6rem}}
+
+  /* Customer page */
+  .back{display:inline-flex;align-items:center;gap:.4rem;margin-bottom:1rem;color:var(--muted);font-weight:700;text-decoration:none}
+  .back:hover{color:var(--ink)}
+  .detail{display:grid;gap:1.25rem}
+  @media (min-width:900px){.detail{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
+  .facts{display:grid;grid-template-columns:auto 1fr;gap:.45rem 1.25rem;margin-top:1rem;font-size:.95rem}
+  .facts dt{color:var(--muted);font-weight:700}
+  .facts dd{margin:0;overflow-wrap:anywhere}
+  .facts a{text-decoration-color:var(--mint);text-underline-offset:3px}
+  .pin-card .big{font-family:var(--display);font-weight:700;font-size:3rem;letter-spacing:.18em;line-height:1;margin:.5rem 0 .35rem}
+  .pin-card .acts{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+  .pin-card .acts .btn-grad{flex-basis:100%}
+  .quote{margin-top:.4rem;padding:.8rem 1rem;border-left:3px solid var(--violet);background:var(--bg);border-radius:0 12px 12px 0;white-space:pre-wrap}
+  .req-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.5rem}
+  .req-group{margin-top:1.2rem}
+  .req-group h3{display:flex;align-items:center;gap:.5rem;font-size:.75rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:.3rem}
+  .req-group h3::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--mint)}
+  .req-group.want h3::before{background:var(--azure)}
+  .req-group.avoid h3::before{background:var(--rose)}
+  .req{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.4rem .75rem;padding:.7rem 0;border-top:1px solid var(--line)}
+  .req b{display:block;line-height:1.3}
+  .req .sub{display:block;color:var(--muted);font-size:.88rem}
+  .req .note{display:block;margin-top:.2rem;color:#e2d6ff;font-size:.9rem}
+  .req .nolib{color:var(--violet);font-weight:800;font-size:.8rem}
+  .req select{min-height:38px;padding:.3rem .7rem;border:1px solid var(--line-ctl);border-radius:10px;font-size:.85rem}
+  .req select.s-New{border-color:var(--mint);color:var(--mint)}
+  .x{display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
+  .x:hover{color:var(--rose);background:rgba(255,129,151,.1)}
+
+  /* Requests table */
+  .table{width:100%;border-collapse:collapse;font-size:.93rem}
+  .table th{position:sticky;top:var(--top);z-index:2;background:var(--bg);text-align:left;padding:.6rem .6rem;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line-2)}
+  .table td{padding:.65rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+  .table td b{display:block}
+  .table .sub{color:var(--muted);font-size:.86rem}
+  .table a{font-weight:700;text-decoration-color:var(--mint);text-underline-offset:3px}
+  .type{display:inline-flex;align-items:center;gap:.35rem;font-weight:800;font-size:.85rem;white-space:nowrap}
+  .type::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+  .type.must{color:var(--mint)}.type.want{color:var(--azure)}.type.avoid{color:var(--rose)}
+  @media (max-width:760px){
+    .table thead{display:none}
+    .table tr{display:grid;grid-template-columns:1fr auto;gap:.2rem .75rem;padding:.75rem 0;border-bottom:1px solid var(--line)}
+    .table td{padding:0;border:0}
+    .table td.c-song{grid-column:1/-1;order:-1}
+  }
+
+  /* Library */
+  .steps{margin:.75rem 0 1.25rem;padding-left:1.2rem;color:#d6d6e4}
+  .steps li{margin-bottom:.35rem}
+  .file{display:grid;place-items:center;gap:.35rem;padding:1.6rem 1rem;border:1.5px dashed var(--line-ctl);border-radius:16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+  .file:hover,.file.over{border-color:var(--mint);background:rgba(16,218,164,.06)}
+  .file b{font-size:1.02rem}
+  .file input{position:absolute;opacity:0;width:1px;height:1px}
+  .stat{font-family:var(--display);font-weight:700;font-size:2.4rem;letter-spacing:-.02em;line-height:1}
+  .preview{width:100%;margin-top:.75rem;border-collapse:collapse;font-size:.9rem}
+  .preview td{padding:.45rem .5rem;border-top:1px solid var(--line)}
+  .preview td:last-child{color:var(--muted)}
+  .lib-grid{display:grid;gap:1.25rem}
+  @media (min-width:900px){.lib-grid{grid-template-columns:300px minmax(0,1fr);align-items:start}}
+
+  dialog{width:min(36rem,100% - 2rem);max-height:calc(100dvh - 2rem);padding:0;border:1px solid var(--line-2);border-radius:22px;background:var(--bg-2);color:var(--ink)}
+  dialog::backdrop{background:rgba(3,3,8,.7);backdrop-filter:blur(4px)}
+  .dlg{padding:1.4rem clamp(1.1rem,4vw,1.6rem) 1.5rem}
+  .dlg-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}
+  .dlg-foot{display:flex;justify-content:flex-end;gap:.6rem;margin-top:.5rem}
+
+  .toast{position:fixed;left:50%;bottom:1.5rem;z-index:80;max-width:calc(100% - 2rem);padding:.75rem 1.15rem;border:1px solid var(--line-2);border-radius:14px;background:#1f1f27;font-weight:700;font-size:.95rem;box-shadow:0 12px 30px rgba(0,0,0,.5);opacity:0;transform:translate(-50%,.6rem);pointer-events:none;transition:opacity .2s,transform .2s}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.err{border-color:rgba(255,129,151,.6)}
+
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+  /* Printing a customer's list for the gig */
+  @media print{
+    :root{--ink:#000;--muted:#444}
+    body{background:#fff;color:#000}
+    .top,.back,.pin-card,.no-print,.x,.toast{display:none!important}
+    .detail{display:block}
+    .card{border:0;padding:0;background:none}
+    .req select{border:0;padding:0;background:none;color:#000;-webkit-appearance:none}
+    .req .note{color:#000}
+    h1,h2{color:#000}
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#customers" aria-label="Requests admin home">
+      <img src="https://olivernewton.uk/images/logo.png" alt="" width="425" height="409" onerror="this.remove()">
+      <b translate="no">OLIVER NEWTON</b><span>Admin</span>
+    </a>
+    <nav class="tabs" id="tabs" aria-label="Admin" hidden>
+      <a href="#customers" data-tab="customers">Customers</a>
+      <a href="#requests" data-tab="requests">Requests <span class="badge" id="newBadge" hidden></span></a>
+      <a href="#library" data-tab="library">Library</a>
+    </nav>
+    <div class="top-actions" id="topActions" hidden>
+      <a class="icon-btn" id="sheetLink" href="#" target="_blank" rel="noopener" title="Open the Google Sheet" aria-label="Open the Google Sheet">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/></svg>
+      </a>
+      <button class="icon-btn" id="refreshBtn" type="button" title="Refresh" aria-label="Refresh">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      </button>
+      <button class="icon-btn" id="logoutBtn" type="button" title="Log out" aria-label="Log out">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <section class="login" id="vLogin" hidden>
+    <form class="card" id="loginForm" novalidate>
+      <p class="eyebrow">Song requests</p>
+      <h1>Admin</h1>
+      <label class="field" id="apiField" hidden>Apps Script web app URL
+        <input id="apiInput" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+        <small>Apps Script &gt; Deploy &gt; Manage deployments. Saved on this device.</small>
+      </label>
+      <label class="field">Password<input id="pwInput" type="password" autocomplete="current-password"></label>
+      <label class="check"><input type="checkbox" id="remember" checked> Keep me logged in on this device</label>
+      <p class="msg" id="loginMsg" role="alert"></p>
+      <button class="btn btn-grad" type="submit" id="loginBtn">Log in</button>
+    </form>
+  </section>
+
+  <section id="vCustomers" hidden aria-labelledby="custTitle">
+    <div class="head">
+      <div><h1 id="custTitle">Customers</h1><p class="muted" id="custSum"></p></div>
+      <div class="toolbar">
+        <label class="sr" for="custSearch">Search customers</label>
+        <input class="input" id="custSearch" type="search" placeholder="Search customers">
+        <button class="btn btn-grad" type="button" id="newCustBtn">New customer</button>
+      </div>
+    </div>
+    <div id="custList"></div>
+  </section>
+
+  <section id="vCustomer" hidden>
+    <a class="back" href="#customers">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>All customers
+    </a>
+    <div id="custDetail"></div>
+  </section>
+
+  <section id="vRequests" hidden aria-labelledby="reqTitle">
+    <div class="head">
+      <div><h1 id="reqTitle">Requests</h1><p class="muted" id="reqSum"></p></div>
+      <div class="toolbar">
+        <label class="sr" for="reqStatus">Status</label>
+        <select class="input" id="reqStatus"><option value="">All statuses</option><option>New</option><option>Added</option><option>Played</option><option>Can't get</option></select>
+        <label class="sr" for="reqSearch">Search requests</label>
+        <input class="input" id="reqSearch" type="search" placeholder="Search songs or customers">
+      </div>
+    </div>
+    <table class="table">
+      <thead><tr><th>Song</th><th>Customer</th><th>List</th><th>When</th><th>Status</th></tr></thead>
+      <tbody id="reqBody"></tbody>
+    </table>
+    <p class="empty" id="reqEmpty" hidden>No requests yet.</p>
+  </section>
+
+  <section id="vLibrary" hidden aria-labelledby="libTitle">
+    <div class="head"><div><h1 id="libTitle">Library</h1><p class="muted">What customers can search. Upload a fresh export whenever you add music.</p></div></div>
+    <div class="lib-grid">
+      <div class="card">
+        <p class="muted">Songs customers can see</p>
+        <p class="stat" id="libCount">0</p>
+        <p class="muted" id="libUpdated" style="margin-top:.5rem"></p>
+      </div>
+      <div class="card">
+        <h2>Update from rekordbox</h2>
+        <ol class="steps">
+          <li>In rekordbox choose <b>File &gt; Export Collection in xml format</b> and save it somewhere easy, like the Desktop.</li>
+          <li>Pick that file below. Nothing uploads until you press the button.</li>
+        </ol>
+        <label class="file" id="dropZone">
+          <input type="file" id="xmlFile" accept=".xml,text/xml,application/xml">
+          <b>Choose the rekordbox .xml file</b>
+          <span class="muted" id="fileName">or drop it here</span>
+        </label>
+        <div id="importBox" hidden style="margin-top:1.25rem">
+          <p id="importFound"></p>
+          <label class="field" style="margin-top:.9rem">Show customers
+            <select id="importSource"></select>
+          </label>
+          <label class="check"><input type="checkbox" id="skipShort" checked> Skip anything under 1 minute (samples and loops)</label>
+          <p id="importCount" style="margin-top:.5rem;font-weight:700"></p>
+          <p class="muted" style="font-size:.9rem">Clean and Dirty copies, and DJ versions of the same song (Extended Mix, Intro, Radio Edit), show as one song. Remixes and mashups stay separate.</p>
+          <table class="preview" id="importPreview"></table>
+          <p class="msg" id="importMsg" role="alert"></p>
+          <button class="btn btn-grad" type="button" id="uploadBtn" style="margin-top:.5rem">Upload to the sheet</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="empty" id="vLoading" hidden>Loading…</div>
+</main>
+
+<dialog id="custDlg" aria-labelledby="custDlgTitle">
+  <form class="dlg" id="custForm" novalidate>
+    <div class="dlg-head">
+      <h2 id="custDlgTitle">New customer</h2>
+      <button class="x" type="button" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <label class="field">Name<input id="fName" maxlength="120" required></label>
+    <div class="grid2">
+      <label class="field">Phone<input id="fPhone" type="tel" maxlength="40"></label>
+      <label class="field">Email<input id="fEmail" type="email" maxlength="160"></label>
+    </div>
+    <div class="grid2">
+      <label class="field">Event<input id="fEvent" maxlength="160" placeholder="18th birthday"></label>
+      <label class="field">Date<input id="fDate" type="date"></label>
+    </div>
+    <div class="grid3">
+      <label class="field">Venue<input id="fVenue" maxlength="200"></label>
+      <label class="field">Start<input id="fStart" type="time"></label>
+      <label class="field">Finish<input id="fFinish" type="time"></label>
+    </div>
+    <label class="field">My notes<textarea id="fNotes" maxlength="2000" placeholder="Only you see these"></textarea></label>
+    <div class="grid2">
+      <div class="field">PIN
+        <div class="pin-row">
+          <input id="fPin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" aria-label="PIN">
+          <button class="btn btn-ghost btn-sm" type="button" id="shuffleBtn">Shuffle</button>
+        </div>
+      </div>
+      <label class="check" style="align-self:end;margin-bottom:.85rem"><input type="checkbox" id="fActive" checked> PIN works</label>
+    </div>
+    <p class="msg" id="custMsg" role="alert"></p>
+    <div class="dlg-foot">
+      <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+      <button class="btn btn-grad" type="submit" id="custSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="rekordbox.js"></script>
+<script>
+(() => {
+  'use strict';
+  const PORTAL = String(window.CUSTOMER_PORTAL_URL || 'https://olivernewton.uk/requests/');
+  const TYPES = { must: 'Must play', want: 'Would like', avoid: 'Do not play' };
+  const STATUSES = ['New', 'Added', 'Played', "Can't get"];
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || sessionStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v, keep) { try { (keep ? localStorage : sessionStorage).setItem(k, v); } catch (e) { /* ignore */ } },
+    del(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* ignore */ } },
+  };
+  const A = { api: String(window.SONG_REQUESTS_API || '').trim() || store.get('sra.api') || '', pw: store.get('sra.pw') || '', data: null, lib: null, parsed: null, editing: null };
+
+  /* ---------- API ---------- */
+  class ApiError extends Error { constructor(m, code) { super(m); this.code = code; } }
+  async function api(action, data) {
+    let res;
+    try {
+      res = await fetch(A.api, { method: 'POST', redirect: 'follow', body: JSON.stringify(Object.assign({ action, password: A.pw }, data)) });
+    } catch (e) { throw new ApiError("Can't reach the sheet. Check the web app URL and your connection.", 'net'); }
+    let out;
+    try { out = await res.json(); } catch (e) { throw new ApiError("The web app didn't answer properly. Is it deployed with access set to Anyone?", 'net'); }
+    if (!out.ok) {
+      if (out.code === 'auth' || out.code === 'nopass') { showLogin(out.error); }
+      throw new ApiError(out.error || 'Something went wrong.', out.code);
+    }
+    return out;
+  }
+
+  let toastTimer;
+  function toast(text, err) {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.toggle('err', !!err);
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+  }
+  const fail = err => toast(err.message || String(err), true);
+
+  /* ---------- formatting ---------- */
+  const isoDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+  function fmtDate(d, opts) {
+    if (!isoDate(d)) return String(d || '');
+    const [y, m, dd] = d.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString('en-GB', Object.assign({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, opts));
+  }
+  function fmtTime(t) {
+    const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return String(t || '');
+    let h = +m[1]; const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12;
+    return h + (m[2] === '00' ? '' : ':' + m[2]) + ap;
+  }
+  function fmtWhen(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return String(iso);
+    return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const ddmmyy = d => isoDate(d) ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(2, 4) : '';
+
+  /* ---------- PINs + invites ---------- */
+  const boring = p => /^(\d)\1{3}$/.test(p) || /^(\d\d)\1$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p);
+  function freePin(except) {
+    const used = new Set((A.data ? A.data.customers : []).map(c => c.pin));
+    for (let i = 0; i < 2000; i++) {
+      const p = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+      if (!used.has(p) && !boring(p) && p !== except) return p;
+    }
+    return '';
+  }
+  const link = c => PORTAL.replace(/#.*$/, '') + '#' + c.pin;
+  function invite(c) {
+    const first = String(c.name || '').trim().split(/\s+/)[0] || 'there';
+    return `Hi ${first}! Pick the songs you want for your event here:\n${link(c)}\n\n` +
+      `Your PIN is ${c.pin}. Add the songs you'd love to hear and any you don't want played, and I'll see your list straight away.\n\nOliver`;
+  }
+  function waLink(c) {
+    let d = String(c.phone || '').replace(/[^\d+]/g, '');
+    if (d.startsWith('+')) d = d.slice(1);
+    else if (d.startsWith('00')) d = d.slice(2);
+    else if (d.startsWith('0')) d = '44' + d.slice(1);
+    return (d.length >= 10 ? 'https://wa.me/' + d : 'https://wa.me/') + '?text=' + encodeURIComponent(invite(c));
+  }
+
+  /* ---------- login ---------- */
+  function showLogin(msg) {
+    A.data = null;
+    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vLoading'].forEach(id => { $(id).hidden = true; });
+    $('vLogin').hidden = false;
+    $('tabs').hidden = true; $('topActions').hidden = true;
+    $('apiField').hidden = !!String(window.SONG_REQUESTS_API || '').trim();
+    $('apiInput').value = A.api;
+    $('loginMsg').textContent = msg || '';
+    $('loginBtn').disabled = false; $('loginBtn').textContent = 'Log in';
+    setTimeout(() => ($('apiField').hidden || A.api ? $('pwInput') : $('apiInput')).focus(), 30);
+  }
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const url = $('apiField').hidden ? A.api : $('apiInput').value.trim();
+    if (!/^https?:\/\/\S+/.test(url)) { $('loginMsg').textContent = 'Paste the web app URL from Apps Script first.'; return; }
+    if (!$('pwInput').value) { $('loginMsg').textContent = 'Type your password.'; return; }
+    A.api = url;
+    A.pw = $('pwInput').value;
+    $('loginBtn').disabled = true; $('loginBtn').textContent = 'Logging in…';
+    try {
+      await load();
+      const keep = $('remember').checked;
+      store.del('sra.pw');
+      store.set('sra.pw', A.pw, keep);
+      if (!$('apiField').hidden) store.set('sra.api', A.api, true);
+      $('pwInput').value = '';
+      $('vLogin').hidden = true;
+      route();
+    } catch (err) {
+      $('loginMsg').textContent = err.message;
+      $('loginBtn').disabled = false; $('loginBtn').textContent = 'Log in';
+    }
+  });
+  $('logoutBtn').addEventListener('click', () => { store.del('sra.pw'); A.pw = ''; showLogin('Logged out.'); });
+
+  /* ---------- data ---------- */
+  async function load() {
+    const res = await api('adminData', {});
+    A.data = res;
+    $('tabs').hidden = false; $('topActions').hidden = false;
+    $('sheetLink').href = res.sheetUrl || '#';
+    const fresh = res.requests.filter(r => r.status === 'New').length;
+    $('newBadge').textContent = fresh; $('newBadge').hidden = !fresh;
+  }
+  async function refresh(quiet) {
+    $('refreshBtn').classList.add('spin');
+    try { await load(); render(); if (!quiet) toast('Up to date'); }
+    catch (err) { if (!quiet && err.code !== 'auth') fail(err); }
+    finally { $('refreshBtn').classList.remove('spin'); }
+  }
+  $('refreshBtn').addEventListener('click', () => refresh(false));
+  setInterval(() => { if (A.data && document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !document.activeElement.matches('input,textarea,select')) refresh(true); }, 60000);
+
+  /* ---------- routing ---------- */
+  function route() {
+    if (!A.data) return;
+    const h = location.hash.replace(/^#/, '') || 'customers';
+    const [view, arg] = h.split('/');
+    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vLoading', 'vLogin'].forEach(id => { $(id).hidden = true; });
+    const tab = view === 'customer' ? 'customers' : view;
+    document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (view === 'customer') { $('vCustomer').hidden = false; renderCustomer(arg); }
+    else if (view === 'requests') { $('vRequests').hidden = false; renderRequests(); }
+    else if (view === 'library') { $('vLibrary').hidden = false; renderLibrary(); }
+    else { $('vCustomers').hidden = false; renderCustomers(); }
+  }
+  function render() { route(); }
+  window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+
+  /* ---------- customers ---------- */
+  function reqsFor(pin) { return A.data.requests.filter(r => r.pin === pin); }
+  function custCard(c, past) {
+    const rs = reqsFor(c.pin);
+    const fresh = rs.filter(r => r.status === 'New').length;
+    let when;
+    if (isoDate(c.date)) {
+      const [y, m, d] = c.date.split('-').map(Number);
+      const mon = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+      when = `<span class="when"><b>${d}</b><span>${esc(mon)}${y !== new Date().getFullYear() ? ' ' + String(y).slice(2) : ''}</span></span>`;
+    } else when = `<span class="when none"><span>${esc(c.date || 'No date')}</span></span>`;
+    const line = [c.event, c.venue].filter(Boolean).join(' · ') || 'No event details yet';
+    return `<a class="cust${past ? ' past' : ''}" href="#customer/${esc(c.pin)}">${when}` +
+      `<span class="cust-main"><b>${esc(c.name || 'No name')}</b><span>${esc(line)}</span></span>` +
+      `<span class="cust-side"><span class="pin">${esc(c.pin)}</span>` +
+      (c.active ? '' : '<span class="off">PIN off</span> · ') +
+      (rs.length ? `${rs.length} song${rs.length === 1 ? '' : 's'}` : 'No songs yet') +
+      (fresh ? ` · <span class="new">${fresh} new</span>` : '') + '</span></a>';
+  }
+  function renderCustomers() {
+    const q = $('custSearch').value.trim().toLowerCase();
+    const all = A.data.customers.filter(c => !q || [c.name, c.event, c.venue, c.pin, c.phone, c.email].join(' ').toLowerCase().includes(q));
+    const t = today();
+    const up = all.filter(c => isoDate(c.date) && c.date >= t).sort((a, b) => a.date.localeCompare(b.date));
+    const none = all.filter(c => !isoDate(c.date));
+    const past = all.filter(c => isoDate(c.date) && c.date < t).sort((a, b) => b.date.localeCompare(a.date));
+    const n = A.data.customers.length;
+    $('custSum').textContent = n ? `${n} customer${n === 1 ? '' : 's'} · ${up.length} coming up` : '';
+    let html = '';
+    if (up.length) html += `<h2 class="section-label">Coming up</h2><div class="cust-list">${up.map(c => custCard(c)).join('')}</div>`;
+    if (none.length) html += `<h2 class="section-label">No date</h2><div class="cust-list">${none.map(c => custCard(c)).join('')}</div>`;
+    if (past.length) html += `<h2 class="section-label">Past</h2><div class="cust-list">${past.map(c => custCard(c, true)).join('')}</div>`;
+    $('custList').innerHTML = html || `<p class="empty">${n ? 'No customers match that.' : 'No customers yet. Add one, then send them their PIN.'}</p>`;
+  }
+  $('custSearch').addEventListener('input', renderCustomers);
+
+  function renderCustomer(pin) {
+    const c = A.data.customers.find(x => x.pin === pin);
+    if (!c) { $('custDetail').innerHTML = '<p class="empty">That customer isn\'t in the sheet any more.</p>'; return; }
+    const rs = reqsFor(pin);
+    const times = c.start && c.finish ? fmtTime(c.start) + '–' + fmtTime(c.finish) : c.start ? 'from ' + fmtTime(c.start) : '';
+    const facts = [
+      ['Event', c.event], ['Date', fmtDate(c.date, { weekday: 'long', month: 'long' })], ['Time', times], ['Venue', c.venue],
+      ['Phone', c.phone ? `<a href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : '', true],
+      ['Email', c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '', true],
+      ['Last visit', c.seen ? fmtWhen(c.seen) : 'Not opened yet'],
+    ].filter(f => f[1]);
+    const groups = ['must', 'want', 'avoid'].map(t => ({ t, items: rs.filter(r => r.type === t) })).filter(g => g.items.length);
+    $('custDetail').innerHTML =
+      `<div class="detail"><div>` +
+      `<div class="card"><h1>${esc(c.name || 'No name')}</h1>` +
+      `<dl class="facts">${facts.map(([k, v, raw]) => `<dt>${k}</dt><dd>${raw ? v : esc(v)}</dd>`).join('')}</dl>` +
+      (c.message ? `<p class="muted" style="margin-top:1.1rem;font-weight:700">Message from ${esc(String(c.name || 'them').split(' ')[0])}</p><p class="quote">${esc(c.message)}</p>` : '') +
+      (c.notes ? `<p class="muted" style="margin-top:1.1rem;font-weight:700">My notes</p><p class="quote" style="border-color:var(--mint)">${esc(c.notes)}</p>` : '') +
+      `<div class="toolbar no-print" style="margin-top:1.25rem"><button class="btn btn-ghost btn-sm" data-act="edit">Edit details</button><button class="btn btn-danger btn-sm" data-act="delete">Delete customer</button></div></div>` +
+      `<div class="card" style="margin-top:1.25rem"><div class="req-head"><h2>Their list · ${rs.length} song${rs.length === 1 ? '' : 's'}</h2>` +
+      (rs.length ? `<div class="toolbar no-print"><button class="btn btn-ghost btn-sm" data-act="m3u">Download for rekordbox</button><button class="btn btn-ghost btn-sm" data-act="print">Print</button>` +
+        (rs.some(r => r.status === 'New') ? '<button class="btn btn-ghost btn-sm" data-act="allAdded">Mark all as added</button>' : '') + '</div>' : '') +
+      `</div>` +
+      (groups.length ? groups.map(g => `<section class="req-group ${g.t}"><h3>${TYPES[g.t]} ${g.items.length}</h3>${g.items.map(reqRow).join('')}</section>`).join('')
+        : '<p class="muted" style="margin-top:.5rem">Nothing yet. Send them their PIN so they can start picking.</p>') +
+      `</div></div>` +
+      `<aside class="card pin-card"><p class="muted">PIN</p><p class="big">${esc(c.pin)}</p>` +
+      `<p class="${c.active ? 'muted' : 'off'}">${c.active ? 'Working' : 'Switched off: they can’t log in'}</p>` +
+      `<div class="acts"><a class="btn btn-grad" href="${esc(waLink(c))}" target="_blank" rel="noopener">Send on WhatsApp</a>` +
+      `<button class="btn btn-ghost btn-sm" data-act="copy">Copy invite</button>` +
+      `<button class="btn btn-ghost btn-sm" data-act="newpin">New PIN</button>` +
+      `<button class="btn btn-ghost btn-sm" data-act="toggle">${c.active ? 'Switch off' : 'Switch on'}</button></div>` +
+      `<p class="muted" style="margin-top:1rem;font-size:.85rem;overflow-wrap:anywhere">Link: ${esc(link(c))}</p></aside></div>`;
+    $('custDetail').dataset.pin = pin;
+  }
+  function reqRow(r) {
+    return `<div class="req" data-id="${esc(r.id)}"><div><b>${esc(r.title)}</b>` +
+      `<span class="sub">${esc([r.artist, r.version].filter(Boolean).join(' · '))}${r.songId ? '' : ' <span class="nolib">Not in library</span>'}</span>` +
+      (r.note ? `<span class="note">“${esc(r.note)}”</span>` : '') + '</div>' +
+      `<select class="s-${esc(r.status).replace(/[^A-Za-z]/g, '')}" data-k="status" aria-label="${esc('Status of ' + r.title)}">${STATUSES.map(s => `<option${s === r.status ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` +
+      `<button class="x" type="button" data-k="del" aria-label="${esc('Delete ' + r.title)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+  }
+
+  async function setStatus(id, status) {
+    try {
+      const res = await api('setRequest', { id, status });
+      const i = A.data.requests.findIndex(r => r.id === id);
+      if (i >= 0) A.data.requests[i] = res.request;
+      const fresh = A.data.requests.filter(r => r.status === 'New').length;
+      $('newBadge').textContent = fresh; $('newBadge').hidden = !fresh;
+      toast(`${res.request.title}: ${status}`);
+    } catch (err) { fail(err); }
+    render();
+  }
+  async function deleteReq(id) {
+    const r = A.data.requests.find(x => x.id === id);
+    if (!r || !confirm(`Delete “${r.title}” from ${r.customer || 'their'} list?`)) return;
+    try { await api('deleteRequest', { id }); A.data.requests = A.data.requests.filter(x => x.id !== id); toast('Deleted'); } catch (err) { fail(err); }
+    render();
+  }
+  async function saveCust(pin, customer, okMsg) {
+    const res = await api('saveCustomer', { pin, customer });
+    await load();
+    if (okMsg) toast(okMsg);
+    return res.customer;
+  }
+
+  $('custDetail').addEventListener('change', e => {
+    const row = e.target.closest('.req');
+    if (row && e.target.dataset.k === 'status') setStatus(row.dataset.id, e.target.value);
+  });
+  $('custDetail').addEventListener('click', async e => {
+    const pin = $('custDetail').dataset.pin;
+    const c = A.data.customers.find(x => x.pin === pin);
+    const del = e.target.closest('[data-k="del"]');
+    if (del) { deleteReq(del.closest('.req').dataset.id); return; }
+    const b = e.target.closest('[data-act]');
+    if (!b || !c) return;
+    const act = b.dataset.act;
+    try {
+      if (act === 'edit') openCustDlg(c);
+      else if (act === 'copy') {
+        await navigator.clipboard.writeText(invite(c));
+        toast('Invite copied. Paste it into a message.');
+      } else if (act === 'newpin') {
+        const p = freePin(c.pin);
+        if (!confirm(`Give ${c.name || 'them'} the new PIN ${p}? ${c.pin} will stop working, and their list moves to ${p}.`)) return;
+        b.disabled = true;
+        await saveCust(c.pin, { pin: p }, `New PIN: ${p}`);
+        location.hash = '#customer/' + p;
+        route();
+      } else if (act === 'toggle') {
+        b.disabled = true;
+        await saveCust(c.pin, { active: !c.active }, c.active ? 'PIN switched off' : 'PIN switched on');
+        route();
+      } else if (act === 'delete') {
+        const n = reqsFor(c.pin).length;
+        if (!confirm(`Delete ${c.name || 'this customer'}${n ? ` and their ${n} song request${n === 1 ? '' : 's'}` : ''}? This can't be undone.`)) return;
+        b.disabled = true;
+        await api('deleteCustomer', { pin: c.pin });
+        await load();
+        toast('Customer deleted');
+        location.hash = '#customers';
+      } else if (act === 'print') window.print();
+      else if (act === 'm3u') await downloadM3u(c);
+      else if (act === 'allAdded') {
+        b.disabled = true;
+        for (const r of reqsFor(c.pin).filter(x => x.status === 'New')) await api('setRequest', { id: r.id, status: 'Added' });
+        await load(); route(); toast('All marked as added');
+      }
+    } catch (err) { b.disabled = false; fail(err); }
+  });
+
+  /* rekordbox playlist (.m3u8): File > Import > Import Playlist in rekordbox */
+  async function downloadM3u(c) {
+    if (!A.lib) {
+      toast('Fetching the library…');
+      const res = await api('adminLibrary', {});
+      const k = res.keys;
+      A.lib = new Map(res.songs.map(row => { const o = {}; k.forEach((key, i) => { o[key] = row[i]; }); return [o.id, o]; }));
+    }
+    const rs = reqsFor(c.pin).filter(r => r.type !== 'avoid');
+    const order = { must: 0, want: 1 };
+    rs.sort((a, b) => order[a.type] - order[b.type]);
+    const lines = ['#EXTM3U'];
+    let files = 0;
+    const missing = [];
+    rs.forEach(r => {
+      const s = r.songId && A.lib.get(r.songId);
+      const paths = s ? String(s.files || '').split('\n').filter(Boolean) : [];
+      if (!paths.length) { missing.push(r.title); return; }
+      paths.forEach(p => {
+        lines.push(`#EXTINF:${Number(s.length) || -1},${s.artist} - ${s.title}${s.version ? ' (' + s.version + ')' : ''}`);
+        lines.push(p);
+        files++;
+      });
+    });
+    if (!files) { toast('None of their songs are in the library yet.', true); return; }
+    const name = `${c.name || 'Customer'}${c.date ? ' ' + ddmmyy(c.date) : ''}`.replace(/[\\/:*?"<>|]+/g, '-');
+    const blob = new Blob([lines.join('\n') + '\n'], { type: 'audio/x-mpegurl' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name + '.m3u8';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(`Saved ${files} track${files === 1 ? '' : 's'}${missing.length ? `. Not in the library: ${missing.length}` : ''}`);
+  }
+
+  /* ---------- new / edit customer ---------- */
+  function openCustDlg(c) {
+    A.editing = c || null;
+    $('custDlgTitle').textContent = c ? 'Edit ' + (c.name || 'customer') : 'New customer';
+    $('fName').value = c ? c.name || '' : '';
+    $('fPhone').value = c ? c.phone || '' : '';
+    $('fEmail').value = c ? c.email || '' : '';
+    $('fEvent').value = c ? c.event || '' : '';
+    $('fDate').value = c && isoDate(c.date) ? c.date : '';
+    $('fVenue').value = c ? c.venue || '' : '';
+    $('fStart').value = c && /^\d{2}:\d{2}$/.test(c.start || '') ? c.start : '';
+    $('fFinish').value = c && /^\d{2}:\d{2}$/.test(c.finish || '') ? c.finish : '';
+    $('fNotes').value = c ? c.notes || '' : '';
+    $('fPin').value = c ? c.pin : freePin();
+    $('fActive').checked = c ? !!c.active : true;
+    $('custMsg').textContent = '';
+    $('custDlg').showModal();
+    $('fName').focus();
+  }
+  $('newCustBtn').addEventListener('click', () => openCustDlg(null));
+  $('shuffleBtn').addEventListener('click', () => { $('fPin').value = freePin(A.editing && A.editing.pin); });
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+  $('custForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('fName').value.trim();
+    const pin = $('fPin').value.trim();
+    if (!name) { $('custMsg').textContent = 'Add their name.'; $('fName').focus(); return; }
+    if (!/^\d{4}$/.test(pin)) { $('custMsg').textContent = 'The PIN needs to be 4 digits.'; $('fPin').focus(); return; }
+    const customer = {
+      name, pin, phone: $('fPhone').value, email: $('fEmail').value, event: $('fEvent').value, date: $('fDate').value,
+      venue: $('fVenue').value, start: $('fStart').value, finish: $('fFinish').value, notes: $('fNotes').value, active: $('fActive').checked,
+    };
+    $('custSave').disabled = true; $('custSave').textContent = 'Saving…';
+    try {
+      const saved = await saveCust(A.editing ? A.editing.pin : '', customer, A.editing ? 'Saved' : `${name} added with PIN ${pin}`);
+      $('custDlg').close();
+      location.hash = '#customer/' + saved.pin;
+      route();
+    } catch (err) {
+      $('custMsg').textContent = err.message;
+    } finally {
+      $('custSave').disabled = false; $('custSave').textContent = 'Save';
+    }
+  });
+
+  /* ---------- all requests ---------- */
+  function renderRequests() {
+    const st = $('reqStatus').value;
+    const q = $('reqSearch').value.trim().toLowerCase();
+    const list = A.data.requests
+      .filter(r => (!st || r.status === st) && (!q || [r.title, r.artist, r.customer, r.note].join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => String(b.time).localeCompare(String(a.time)));
+    const n = A.data.requests.length;
+    const fresh = A.data.requests.filter(r => r.status === 'New').length;
+    $('reqSum').textContent = n ? `${n} request${n === 1 ? '' : 's'} · ${fresh} new` : '';
+    $('reqBody').innerHTML = list.map(r => `<tr class="req" data-id="${esc(r.id)}">` +
+      `<td class="c-song"><b>${esc(r.title)}</b><span class="sub">${esc([r.artist, r.version].filter(Boolean).join(' · '))}${r.songId ? '' : ' · not in library'}</span>${r.note ? `<span class="sub" style="display:block;color:#e2d6ff">“${esc(r.note)}”</span>` : ''}</td>` +
+      `<td><a href="#customer/${esc(r.pin)}">${esc(r.customer || r.pin)}</a></td>` +
+      `<td><span class="type ${esc(r.type)}">${TYPES[r.type] || ''}</span></td>` +
+      `<td class="sub">${esc(fmtWhen(r.time))}</td>` +
+      `<td><select class="s-${esc(r.status).replace(/[^A-Za-z]/g, '')}" data-k="status" aria-label="${esc('Status of ' + r.title)}">${STATUSES.map(s => `<option${s === r.status ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></td></tr>`).join('');
+    $('reqEmpty').hidden = list.length > 0;
+    $('reqEmpty').textContent = n ? 'No requests match that.' : 'No requests yet.';
+  }
+  $('reqStatus').addEventListener('change', renderRequests);
+  $('reqSearch').addEventListener('input', renderRequests);
+  $('reqBody').addEventListener('change', e => {
+    const row = e.target.closest('.req');
+    if (row && e.target.dataset.k === 'status') setStatus(row.dataset.id, e.target.value);
+  });
+
+  /* ---------- library upload ---------- */
+  function renderLibrary() {
+    const l = A.data.library || {};
+    $('libCount').textContent = Number(l.count || 0).toLocaleString('en-GB');
+    $('libUpdated').textContent = l.updated ? 'Updated ' + fmtWhen(l.updated) : 'Not uploaded yet';
+  }
+  function readFile(file) {
+    $('fileName').textContent = file.name;
+    $('importBox').hidden = true;
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        A.parsed = Rekordbox.parse(String(fr.result));
+        const p = A.parsed;
+        $('importFound').innerHTML = `Found <b>${p.tracks.length.toLocaleString('en-GB')}</b> tracks and <b>${p.playlists.length}</b> playlist${p.playlists.length === 1 ? '' : 's'}.`;
+        $('importSource').innerHTML = `<option value="-1">Whole collection (${p.tracks.length.toLocaleString('en-GB')} tracks)</option>` +
+          p.playlists.map((pl, i) => `<option value="${i}">${esc((pl.path ? pl.path + ' / ' : '') + pl.name)} (${pl.tracks.length})</option>`).join('');
+        $('importBox').hidden = false;
+        previewImport();
+      } catch (err) {
+        A.parsed = null;
+        toast(err.message, true);
+        $('fileName').textContent = err.message;
+      }
+    };
+    fr.onerror = () => toast("Couldn't read that file.", true);
+    fr.readAsText(file);
+  }
+  function importSongs() {
+    const p = A.parsed;
+    const i = Number($('importSource').value);
+    const tracks = i >= 0 ? p.playlists[i].tracks : p.tracks;
+    return Rekordbox.songs(tracks, { minLength: $('skipShort').checked ? 60 : 0 });
+  }
+  function previewImport() {
+    if (!A.parsed) return;
+    const r = importSongs();
+    A.ready = r.songs;
+    $('importCount').textContent = `Customers will see ${r.songs.length.toLocaleString('en-GB')} songs` + (r.skipped ? ` (${r.skipped} short clips skipped)` : '') + '.';
+    const sample = r.songs.slice().sort((a, b) => b.added.localeCompare(a.added)).slice(0, 6);
+    $('importPreview').innerHTML = sample.map(s => `<tr><td><b>${esc(s.title)}</b>${s.version ? ` <span class="muted">${esc(s.version)}</span>` : ''}</td><td>${esc(s.artist)}</td></tr>`).join('');
+    $('uploadBtn').textContent = `Replace the library with these ${r.songs.length.toLocaleString('en-GB')} songs`;
+    $('uploadBtn').disabled = !r.songs.length;
+    $('importMsg').textContent = '';
+  }
+  $('xmlFile').addEventListener('change', e => { if (e.target.files[0]) readFile(e.target.files[0]); });
+  $('importSource').addEventListener('change', previewImport);
+  $('skipShort').addEventListener('change', previewImport);
+  const dz = $('dropZone');
+  ['dragenter', 'dragover'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+  $('uploadBtn').addEventListener('click', async () => {
+    if (!A.ready || !A.ready.length) return;
+    const btn = $('uploadBtn');
+    btn.disabled = true; btn.textContent = 'Uploading…';
+    try {
+      const res = await api('uploadLibrary', { songs: Rekordbox.toRows(A.ready) });
+      A.data.library = res.library;
+      A.lib = null;
+      renderLibrary();
+      toast(`Library updated: ${Number(res.library.count).toLocaleString('en-GB')} songs`);
+      btn.textContent = 'Uploaded';
+    } catch (err) {
+      $('importMsg').textContent = err.message;
+      btn.disabled = false; btn.textContent = 'Try again';
+    }
+  });
+
+  /* ---------- start ---------- */
+  (async () => {
+    if (!A.api || !A.pw) { showLogin(); return; }
+    $('vLoading').hidden = false;
+    try { await load(); route(); }
+    catch (err) { if (err.code !== 'auth' && err.code !== 'nopass') showLogin(err.message); }
+  })();
+})();
+</script>
+</body>
+</html>
