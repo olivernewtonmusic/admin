@@ -78,9 +78,10 @@
   @media (max-width:560px){
     :root{--top:100px}
     .top-in{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:54px 46px;gap:0 .5rem;height:auto}
-    .tabs{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:0}
-    .tabs a{padding:.5rem .35rem;font-size:.9rem}
-    .tabs a[aria-current=page]::after{left:.35rem;right:.35rem}
+    .tabs{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:0;margin:0 calc(-1 * var(--edge));padding:0 calc(var(--edge) - .3rem);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+    .tabs::-webkit-scrollbar{display:none}
+    .tabs a{flex:none;padding:.5rem .3rem;font-size:.84rem}
+    .tabs a[aria-current=page]::after{left:.3rem;right:.3rem}
     .top-actions{grid-column:3;grid-row:1}
   }
 
@@ -250,6 +251,61 @@
   .how a{color:var(--mint)}
   .how code{font-size:.85em;padding:.05rem .3rem;border-radius:5px;background:var(--bg)}
 
+  /* WhatsApp */
+  .wa-grid{display:grid;gap:1.25rem}
+  .wa-grid > *{min-width:0}
+  @media (min-width:960px){.wa-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+  .wa-side{display:grid;gap:1.25rem}
+  .wa-grid h2{margin-bottom:1rem}
+  .wa-grid h2 span{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;margin-right:.5rem;border-radius:50%;background:var(--bg-3);font-family:var(--body);font-size:.85rem;font-weight:800;color:var(--mint);vertical-align:.1em}
+  .wa-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+  .wa-tools .text-link{margin-left:auto}
+  .wa-help{margin-top:.9rem;font-size:.9rem;color:#d6d6e4}
+  .wa-help summary{cursor:pointer;font-weight:700;color:var(--muted)}
+  .wa-help ol{margin:.6rem 0 0;padding-left:1.2rem}
+  .wa-help li{margin-bottom:.3rem}
+  .wa-who{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin-top:1rem;font-size:.88rem;font-weight:700;color:#d6d6e4}
+  .wa-who select{min-height:38px;padding:.3rem .7rem;border:1px solid var(--line-ctl);border-radius:10px;font-size:.88rem}
+  .wa-chat{display:grid;gap:.45rem;max-height:30rem;margin-top:1rem;padding:.75rem;overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+  .wa-chat:empty{display:none}
+  .bub{justify-self:start;max-width:88%;padding:.45rem .75rem .5rem;border-radius:14px 14px 14px 4px;background:var(--bg-3);font-size:.92rem;white-space:pre-wrap;overflow-wrap:anywhere}
+  .bub.mine{justify-self:end;border-radius:14px 14px 4px 14px;background:rgba(16,218,164,.13)}
+  .bub small{display:block;margin-bottom:.1rem;color:var(--muted);font-size:.74rem;font-weight:700;white-space:normal}
+  .bub mark{padding:0 .15rem;border-radius:4px;background:rgba(155,107,255,.4);color:inherit}
+  .wa-gap{justify-self:center;color:var(--muted);font-size:.8rem;font-weight:700}
+  #waForm .field{align-content:start}
+  .wa-match{margin:-.35rem 0 1rem;font-size:.88rem;font-weight:700;color:var(--muted)}
+  .wa-match b{color:var(--ink)}
+  .src{display:block;font-weight:500;font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
+  .src b{color:#e2d6ff;font-weight:700}
+  .src .was{color:var(--amber);font-weight:700}
+  .chips{display:flex;flex-wrap:wrap;gap:.4rem}
+  .chip{min-height:36px;padding:.35rem .85rem;border:1px solid var(--line-ctl);border-radius:999px;background:transparent;font-weight:700;font-size:.86rem;cursor:pointer}
+  .chip:hover{border-color:var(--line-2);background:var(--bg-3)}
+  .chip[aria-pressed=true]{border-color:var(--mint);background:rgba(16,218,164,.12)}
+  .chip .dot{display:inline-block;width:7px;height:7px;margin-left:.4rem;border-radius:50%;background:var(--mint);vertical-align:.05em}
+  .wa-dates{margin:-.35rem 0 .85rem}
+  .wa-dates p{margin-bottom:.35rem;font-size:.8rem;font-weight:700;color:var(--muted)}
+  .avail{margin:0 0 1rem;padding:.65rem .85rem;border-radius:12px;font-size:.9rem;font-weight:700}
+  .avail.ok{background:rgba(16,218,164,.1);color:var(--mint)}
+  .avail.clash{background:rgba(255,129,151,.12);color:var(--rose)}
+  .avail.warn{background:rgba(255,195,92,.12);color:var(--amber)}
+  .avail a{color:inherit}
+  .wa-reply .chips{margin-bottom:1rem}
+  .wa-note{min-height:1.3em;margin:-.35rem 0 .6rem;font-size:.86rem;font-weight:700;color:var(--amber)}
+  .wa-send{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+  .wa-send .text-link{margin-left:auto}
+  .btn[aria-disabled=true]{opacity:.45;pointer-events:none}
+  .tpl{padding:.9rem 0;border-top:1px solid var(--line)}
+  .tpl:first-child{border-top:0;padding-top:0}
+  .tpl .tpl-head{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
+  .tpl .tpl-head .input{min-height:40px}
+  .tpl textarea{width:100%;min-height:7.5rem;padding:.55rem .8rem;border:1px solid var(--line-ctl);border-radius:12px;background:var(--bg);font-size:.95rem;resize:vertical}
+  .tpl textarea:focus,.tpl .input:focus{outline:none;border-color:var(--mint);box-shadow:0 0 0 3px rgba(16,218,164,.2)}
+  .tpl-list{max-height:min(55vh,32rem);overflow:auto;margin-bottom:1rem}
+  .ph{margin-bottom:1rem;font-size:.86rem;color:var(--muted)}
+  .ph code{font-size:.85em;padding:.05rem .3rem;border-radius:5px;background:var(--bg);color:var(--ink)}
+
   @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
   /* Printing a customer's list for the gig */
@@ -277,6 +333,7 @@
       <a href="#requests" data-tab="requests">Requests <span class="badge" id="newBadge" hidden></span></a>
       <a href="#library" data-tab="library">Library</a>
       <a href="#campaigns" data-tab="campaigns">Campaigns</a>
+      <a href="#whatsapp" data-tab="whatsapp">WhatsApp</a>
     </nav>
     <div class="top-actions" id="topActions" hidden>
       <a class="icon-btn" id="sheetLink" href="#" target="_blank" rel="noopener" title="Open the Google Sheet" aria-label="Open the Google Sheet">
@@ -446,6 +503,70 @@
     </div>
   </section>
 
+  <section id="vWhatsApp" hidden aria-labelledby="waTitle">
+    <div class="head"><div><h1 id="waTitle">WhatsApp</h1><p class="muted">Paste a customer’s messages. The date and details get picked out for you, then you can reply in one tap.</p></div></div>
+    <div class="wa-grid">
+      <div class="card">
+        <h2><span>1</span>Their messages</h2>
+        <label class="field">Paste from WhatsApp
+          <textarea id="waText" rows="7" placeholder="In WhatsApp, hold a message and tap Copy, then paste it here. You can paste a few, one after another."></textarea>
+        </label>
+        <div class="wa-tools">
+          <button class="btn btn-ghost btn-sm" type="button" id="waPaste">Paste</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="waUpload">Upload a chat</button>
+          <input type="file" id="waFile" accept=".txt,.zip,text/plain,application/zip" hidden>
+          <button class="text-link" type="button" id="waClear">Clear</button>
+        </div>
+        <details class="wa-help">
+          <summary>How to get a whole chat out of WhatsApp</summary>
+          <ol>
+            <li><b>iPhone:</b> open the chat, tap their name at the top, then <b>Export chat</b> &gt; <b>Without media</b> &gt; <b>Save to Files</b>.</li>
+            <li><b>Android:</b> open the chat, tap <b>⋮</b> &gt; <b>More</b> &gt; <b>Export chat</b> &gt; <b>Without media</b>, and save it.</li>
+            <li>Then tap <b>Upload a chat</b> here and pick the file. It stays on your device: only the details you save go into the Google Sheet.</li>
+          </ol>
+        </details>
+        <div class="wa-who" id="waWho" hidden></div>
+        <div class="wa-chat" id="waChat" aria-label="The chat, with what was found highlighted"></div>
+      </div>
+      <div class="wa-side">
+        <form class="card" id="waForm" novalidate>
+          <h2><span>2</span>Booking details</h2>
+          <label class="field">Customer<select id="waCust"></select></label>
+          <p class="wa-match" id="waMatch" aria-live="polite"></p>
+          <div class="grid2">
+            <label class="field">Name<input id="waName" maxlength="120"><small class="src" id="waNameSrc"></small></label>
+            <label class="field">Phone<input id="waPhone" type="tel" maxlength="40"><small class="src" id="waPhoneSrc"></small></label>
+          </div>
+          <div class="grid2">
+            <label class="field">Event<input id="waEvent" maxlength="160" placeholder="18th birthday"><small class="src" id="waEventSrc"></small></label>
+            <label class="field">Date<input id="waDate" type="date"><small class="src" id="waDateSrc"></small></label>
+          </div>
+          <div class="wa-dates" id="waDates" hidden></div>
+          <p class="avail" id="waAvail" hidden></p>
+          <div class="grid3">
+            <label class="field">Venue<input id="waVenue" maxlength="200"><small class="src" id="waVenueSrc"></small></label>
+            <label class="field">Start<input id="waStart" type="time"><small class="src" id="waStartSrc"></small></label>
+            <label class="field">Finish<input id="waFinish" type="time"><small class="src" id="waFinishSrc"></small></label>
+          </div>
+          <label class="field">Email<input id="waEmail" type="email" maxlength="160"><small class="src" id="waEmailSrc"></small></label>
+          <p class="msg" id="waMsgErr" role="alert"></p>
+          <button class="btn btn-grad" type="submit" id="waSave">Save</button>
+        </form>
+        <div class="card wa-reply">
+          <h2><span>3</span>Reply</h2>
+          <div class="chips" id="waTpls" role="group" aria-label="Ready-made replies"></div>
+          <label class="field">Message<textarea id="waReply" rows="8" maxlength="3000"></textarea></label>
+          <p class="wa-note" id="waNote" aria-live="polite"></p>
+          <div class="wa-send">
+            <a class="btn btn-grad" id="waSend" href="https://wa.me/" target="_blank" rel="noopener">Open in WhatsApp</a>
+            <button class="btn btn-ghost" type="button" id="waCopy">Copy</button>
+            <button class="text-link" type="button" id="waEditTpls">Edit replies</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <div class="empty" id="vLoading" hidden>Loading…</div>
 </main>
 
@@ -487,6 +608,25 @@
   </form>
 </dialog>
 
+<dialog id="tplDlg" aria-labelledby="tplDlgTitle">
+  <form class="dlg" id="tplForm" novalidate>
+    <div class="dlg-head">
+      <h2 id="tplDlgTitle">Ready-made replies</h2>
+      <button class="x" type="button" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="ph">These get filled in for you: <code>{first}</code> <code>{name}</code> <code>{date}</code> <code>{time}</code> <code>{event}</code> <code>{venue}</code> <code>{details}</code> <code>{pin}</code> <code>{link}</code>. Saved on this device.</p>
+    <div class="tpl-list" id="tplList"></div>
+    <div class="toolbar" style="margin-bottom:.5rem">
+      <button class="btn btn-ghost btn-sm" type="button" id="tplAdd">Add a reply</button>
+      <button class="text-link" type="button" id="tplReset">Go back to the starter replies</button>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+      <button class="btn btn-grad" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="metaDlg" aria-labelledby="metaDlgTitle">
   <form class="dlg" id="metaForm" novalidate>
     <div class="dlg-head">
@@ -515,6 +655,7 @@
 <script src="config.js"></script>
 <script src="rekordbox.js"></script>
 <script src="poster.js"></script>
+<script src="chatparse.js"></script>
 <script>
 (() => {
   'use strict';
@@ -606,7 +747,7 @@
   /* ---------- login ---------- */
   function showLogin(msg) {
     A.data = null;
-    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vCampaigns', 'vLoading'].forEach(id => { $(id).hidden = true; });
+    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vCampaigns', 'vWhatsApp', 'vLoading'].forEach(id => { $(id).hidden = true; });
     $('vLogin').hidden = false;
     $('tabs').hidden = true; $('topActions').hidden = true;
     $('apiField').hidden = !!String(window.SONG_REQUESTS_API || '').trim();
@@ -667,17 +808,21 @@
     if (!A.data) return;
     const h = location.hash.replace(/^#/, '') || 'customers';
     const [view, arg] = h.split('/');
-    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vCampaigns', 'vLoading', 'vLogin'].forEach(id => { $(id).hidden = true; });
+    ['vCustomers', 'vCustomer', 'vRequests', 'vLibrary', 'vCampaigns', 'vWhatsApp', 'vLoading', 'vLogin'].forEach(id => { $(id).hidden = true; });
     const tab = view === 'customer' ? 'customers' : view;
     document.querySelectorAll('#tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    // On a phone the tabs scroll sideways: keep the open one in view.
+    const on = document.querySelector('#tabs a[aria-current]'), bar = $('tabs');
+    if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
     if (view === 'customer') { $('vCustomer').hidden = false; renderCustomer(arg); }
     else if (view === 'requests') { $('vRequests').hidden = false; renderRequests(); }
     else if (view === 'library') { $('vLibrary').hidden = false; renderLibrary(); }
     else if (view === 'campaigns') { $('vCampaigns').hidden = false; window.Campaigns.show(); }
+    else if (view === 'whatsapp') { $('vWhatsApp').hidden = false; window.WhatsApp.show(arg); }
     else { $('vCustomers').hidden = false; renderCustomers(); }
   }
-  // The background refresh redraws the current view, except Campaigns, which keeps what you're typing.
-  function render() { if (location.hash.replace(/^#/, '').split('/')[0] !== 'campaigns') route(); }
+  // The background refresh redraws the current view, except Campaigns and WhatsApp, which keep what you're typing.
+  function render() { if (!['campaigns', 'whatsapp'].includes(location.hash.replace(/^#/, '').split('/')[0])) route(); }
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
 
   /* ---------- customers ---------- */
@@ -746,6 +891,7 @@
       `<p class="${c.active ? 'muted' : 'off'}">${c.active ? 'Working' : 'Switched off: they can’t log in'}</p>` +
       `<div class="acts"><a class="btn btn-grad" href="${esc(waLink(c))}" target="_blank" rel="noopener">Send on WhatsApp</a>` +
       `<button class="btn btn-ghost btn-sm" data-act="copy">Copy invite</button>` +
+      `<a class="btn btn-ghost btn-sm" href="#whatsapp/${esc(c.pin)}">Reply or paste a chat</a>` +
       `<button class="btn btn-ghost btn-sm" data-act="newpin">New PIN</button>` +
       `<button class="btn btn-ghost btn-sm" data-act="toggle">${c.active ? 'Switch off' : 'Switch on'}</button></div>` +
       `<p class="muted" style="margin-top:1rem;font-size:.85rem;overflow-wrap:anywhere">Link: ${esc(link(c))}</p></aside></div>`;
@@ -1004,7 +1150,7 @@
     }
   });
 
-  window.Admin = { api, toast, fail, esc };
+  window.Admin = { api, toast, fail, esc, saveCust, link, fmtDate, fmtTime, isoDate, today, get data() { return A.data; } };
 
   /* ---------- start ---------- */
   (async () => {
@@ -1016,5 +1162,6 @@
 })();
 </script>
 <script src="campaigns.js"></script>
+<script src="whatsapp.js"></script>
 </body>
 </html>

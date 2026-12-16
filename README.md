@@ -1,9 +1,10 @@
 # Oliver Newton admin
 
-Oliver Newton's admin page, served at [admin.olivernewton.uk](https://admin.olivernewton.uk/). It does two jobs:
+Oliver Newton's admin page, served at [admin.olivernewton.uk](https://admin.olivernewton.uk/). It does three jobs:
 
 - **Song requests.** Customers pick songs at [portal.olivernewton.uk](https://portal.olivernewton.uk/) (the `portal` repo) with a 4-digit PIN.
 - **Campaigns.** Make posters in the olivernewton.uk style, then post them to Facebook, Instagram and everywhere else.
+- **WhatsApp.** Paste a customer's messages to pick out the date and booking details, then reply in one tap.
 
 Everything (customers, PINs, requests, the rekordbox library, campaigns and Facebook groups) lives in one Google
 Sheet, run by the Apps Script in `apps-script/Code.gs`.
@@ -15,6 +16,8 @@ Sheet, run by the Apps Script in `apps-script/Code.gs`.
 | `rekordbox.js` | Reads a rekordbox XML export and tidies titles (Clean/Dirty copies merged) |
 | `poster.js` | Draws the campaign posters (the same look as olivernewton.uk's share picture) |
 | `campaigns.js` | The Campaigns tab: poster, caption, posting, sharing, Facebook groups |
+| `chatparse.js` | Reads WhatsApp messages and finds the date, times, event, venue, phone and email |
+| `whatsapp.js` | The WhatsApp tab: booking details from a chat, saving the customer, ready-made replies |
 | `images/photos/` | Photos to put on posters (from the main site) |
 | `apps-script/Code.gs` | The backend. Paste it into the Google Sheet's Apps Script |
 
@@ -109,6 +112,29 @@ posts can be hidden from everyone except you. If that happens, switch the app to
 Instagram allows about 100 posts a day from apps and captions up to 2,200 characters. The Facebook API version
 is at the top of `Code.gs` (`GRAPH`). Facebook retires each version after about two years, so update it when they
 email you about it.
+
+## WhatsApp
+
+The WhatsApp tab doesn't connect to WhatsApp itself, so there's nothing to sign up for or pay, and WhatsApp
+Business keeps working on your phone as normal. (Linking a website to the WhatsApp Business app needs a paid
+partner company. A number that's only on the API can't use the phone app.)
+
+1. **Get their messages in.** In WhatsApp, hold a message and tap **Copy**, then paste it into the box. You can paste
+   several, one after another. For a whole chat, use **Export chat** > **Without media** (iPhone: tap their name at
+   the top of the chat; Android: ⋮ > More) and upload the `.zip` or `.txt` file.
+2. **Check the details.** The date, start and finish times, event, venue, phone number and email are filled in from
+   the chat, and highlighted in the messages so you can see where each one came from. If there's more than one
+   date, tap the right one. It understands things like *Saturday 13th March*, *20/06/27*, *next Saturday*,
+   *the 22nd*, *NYE* and *7pm till midnight*, and warns you if the day and date don't match.
+3. **See if you're free.** It checks the other customers in the sheet for the same date.
+4. **Save.** It's matched to a customer by phone number or name, or added as a new one with a PIN. The date, venue
+   and times from the chat replace the saved ones; their name, phone, email and event stay as they are.
+5. **Reply.** Pick a ready-made reply (the one that fits, such as *I'm free* or *Already booked*, is marked). It's
+   filled in with their name, date and details. **Open in WhatsApp** opens the chat with the message typed out,
+   so you just press send. Change the replies with **Edit replies** (they're saved on that device).
+
+The chat itself stays on your device. Only the details you save go into the Google Sheet. Each customer's page has
+a **Reply or paste a chat** button that opens this tab for them.
 
 ## How safe is it?
 It's meant to be simple, not bank-level:
