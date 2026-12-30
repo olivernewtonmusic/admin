@@ -82,7 +82,6 @@ const SCHEMA = {
     ['created', 'Created', 'when'],
     ['pin', 'PIN', 'text'],
     ['customer', 'Customer', 'text'],
-    ['email', 'Email', 'text'],
     ['description', 'For', 'text'],
     ['amount', 'Amount', 'money'],
     ['due', 'Pay by', 'text'],
@@ -137,8 +136,6 @@ const ACTIONS = {
   payments: payments,
   savePayment: savePayment,
   setPayment: setPayment,
-  stripeConnect: stripeConnect,
-  stripeDisconnect: stripeDisconnect,
   // the pay page (needs the payment's link)
   paymentInfo: paymentInfo,
   startPayment: startPayment,
@@ -157,7 +154,7 @@ function doGet(e) {
 
 function doPost(e) {
   let req;
-  try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
+  try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}') || {}; }
   catch (err) { return json_({ ok: false, error: 'Bad request.', code: 'bad' }); }
   return respond_(req);
 }
@@ -193,7 +190,7 @@ function login(req) {
 }
 
 function library(req) {
-  customer_(req);
+  withLock_(() => customer_(req)); // one at a time, so a burst of guesses can't slip past the wrong-PIN count
   const songs = rows_(tab_('Library'))
     .filter(s => s.id && s.title)
     .map(s => [s.id, s.artist, s.title, s.version, s.genre, num_(s.bpm), s.added]);
@@ -466,7 +463,7 @@ function admin_(req) {
   const pw = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
   if (!pw) throw new Problem('No admin password yet. In the Google Sheet use Song requests > Set admin password.', 'nopass');
   if (String(req.password || '') !== pw) {
-    fail_('admin');
+    withLock_(() => fail_('admin')); // one at a time, so guesses sent together all get counted
     throw new Problem('Wrong password.', 'auth');
   }
 }
@@ -757,7 +754,6 @@ function savePayment(req) {
     const c = pin ? rows_(tab_('Customers')).find(x => x.pin === pin) : null;
     if (pin && !c) throw new Problem('That customer is no longer in the sheet. Refresh and try again.', 'gone');
     const name = c ? c.name : clip_(d.customer, 120);
-    const email = c ? c.email : clip_(d.email, 160);
     const description = clip_(d.description, 200);
     const due = clip_(d.due, 10);
     if (!name) throw new Problem('Add the customer\u2019s name.');
@@ -765,7 +761,7 @@ function savePayment(req) {
     if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Problem('That pay-by date isn\u2019t right.');
     const id = Utilities.getUuid().replace(/-/g, '').toLowerCase(); // the link's only key, so it has to be unguessable
     addRow_(tab_('Payments'), {
-      id: id, created: new Date(), pin: pin, customer: name, email: email, description: description,
+      id: id, created: new Date(), pin: pin, customer: name, description: description,
       amount: pence_(d.amount) / 100, due: due, status: 'Unpaid', notes: clip_(d.notes, 1000),
     });
     return { payment: adminPayment_(findPayment_(id)) };
@@ -835,7 +831,7 @@ function startPayment(req) {
     // Pressing Pay twice sends the same idempotency key, so Stripe hands back the same page. "attempt" is the last
     // page made, so once that one has run out the key changes and a new page gets made.
     const s = stripe_('POST', 'checkout/sessions', params, { idempotency: digest_([form_(params), stripeKey_(), p.attempt].join('|')) });
-    p = patchPayment_(p.id, row => (payStatus_(row.status) === 'Unpaid' ? { session: s.id, attempt: s.id } : null));
+    p = patchPayment_(p.id, row => (payStatus_(row.status) === 'Unpaid' ? { session: s.id, attempt: s.id } : { attempt: s.id }));
     if (p.session !== s.id) { // cancelled or settled in the meantime
       stripe_('POST', 'checkout/sessions/' + s.id + '/expire', {});
       return { payment: publicPayment_(p) };
@@ -849,7 +845,8 @@ function startPayment(req) {
 }
 
 function checkoutParams_(p, pence) {
-  const params = {
+  // No customer_email here: Stripe would show it to anyone the link is forwarded to, and wouldn't let them change it.
+  return {
     mode: 'payment',
     submit_type: 'pay',
     locale: 'en-GB',
@@ -864,8 +861,6 @@ function checkoutParams_(p, pence) {
     'metadata[payment]': p.id,
     'payment_intent_data[metadata][payment]': p.id,
   };
-  if (/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(String(p.email || ''))) params.customer_email = p.email;
-  return params;
 }
 
 /* Asks Stripe about a payment and writes any news to the sheet.
@@ -880,12 +875,15 @@ function checkPayment_(p) {
     }
     throw e;
   }
+  if (s.client_reference_id !== p.id || s.currency !== 'gbp') throw new Problem('The Stripe page in the sheet belongs to a different payment (' + p.customer + '). Clear its "Stripe page open" cell.', 'stripe');
   const pi = s.payment_intent && typeof s.payment_intent === 'object' ? s.payment_intent : {};
   if (s.payment_status === 'paid') {
     return {
       p: patchPayment_(p.id, row => (['Paid', 'Refunded'].indexOf(payStatus_(row.status)) >= 0 ? null : {
         status: 'Paid', method: s.livemode ? 'Stripe' : 'Stripe (test)', amount: s.amount_total / 100,
         paid: pi.created ? new Date(pi.created * 1000) : new Date(), intent: pi.id || '',
+        notes: money_(row.amount) * 100 === s.amount_total ? row.notes
+          : clip_('Paid \u00a3' + s.amount_total / 100 + ', but the sheet said \u00a3' + money_(row.amount) + '. ' + row.notes, 1000),
       })),
       open: null,
     };
@@ -974,9 +972,28 @@ function stripeStatus_() {
   return { connected: !!key, test: /^.k_test_/.test(key) };
 }
 
-function stripeConnect(req) {
-  admin_(req);
-  const key = clip_(req.key, 300);
+// The key can only be set from inside the Google Sheet, which needs Oliver's Google login. If the admin page could do
+// it, anyone who got hold of the admin password could point every payment link at their own Stripe account.
+function connectStripe() {
+  const ui = SpreadsheetApp.getUi();
+  const res = ui.prompt('Connect Stripe', 'Paste your restricted key (it starts rk_test_ or rk_live_).', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  try {
+    setStripeKey_(clip_(res.getResponseText(), 300));
+    ui.alert(stripeStatus_().test ? 'Connected in test mode. No real money will move.' : 'Connected. Payment links now take real money.');
+  } catch (e) {
+    if (!(e instanceof Problem)) throw e;
+    ui.alert('Not connected. ' + e.message);
+  }
+}
+
+function disconnectStripe() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('Disconnect Stripe?', 'Links you\u2019ve sent will stop taking payments until you connect again.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+  PropertiesService.getScriptProperties().deleteProperty('STRIPE_KEY');
+}
+
+function setStripeKey_(key) {
   if (/^sk_live_/.test(key)) throw new Problem('That\u2019s your full secret key, which can also send refunds and payouts. Make a restricted key instead (it starts rk_live_).');
   if (/^pk_/.test(key)) throw new Problem('That\u2019s the publishable key. You need a restricted key (it starts rk_live_ or rk_test_).');
   if (!/^(rk_live|rk_test|sk_test)_\w+$/.test(key)) throw new Problem('That doesn\u2019t look like a Stripe key. It starts rk_live_ or rk_test_.');
@@ -986,13 +1003,6 @@ function stripeConnect(req) {
   stripe_('GET', 'payment_intents', { limit: 1 }, { key: key });
   stripe_('POST', 'checkout/sessions/' + s.id + '/expire', {}, { key: key });
   PropertiesService.getScriptProperties().setProperty('STRIPE_KEY', key);
-  return { stripe: stripeStatus_() };
-}
-
-function stripeDisconnect(req) {
-  admin_(req);
-  PropertiesService.getScriptProperties().deleteProperty('STRIPE_KEY');
-  return { stripe: stripeStatus_() };
 }
 
 function stripe_(method, path, params, opt) {
@@ -1006,7 +1016,8 @@ function stripe_(method, path, params, opt) {
   let url = 'https://api.stripe.com/v1/' + path;
   if (method === 'GET') url += '?' + form_(params);
   else { opts.contentType = 'application/x-www-form-urlencoded'; opts.payload = form_(params); }
-  const res = UrlFetchApp.fetch(url, opts);
+  let res;
+  try { res = UrlFetchApp.fetch(url, opts); } catch (e) { throw new Problem('Couldn\u2019t reach Stripe. Try again in a minute.', 'stripe'); }
   let body;
   try { body = JSON.parse(res.getContentText()); } catch (e) { body = null; }
   if (!body) throw new Problem('Stripe sent back something unexpected (' + res.getResponseCode() + ').', 'stripe');
@@ -1034,6 +1045,9 @@ function onOpen() {
     .addItem('Set up the sheet', 'setupSheet')
     .addItem('Set admin password', 'setAdminPassword')
     .addItem('Give PINs to new customers', 'givePins')
+    .addSeparator()
+    .addItem('Connect Stripe', 'connectStripe')
+    .addItem('Disconnect Stripe', 'disconnectStripe')
     .addToUi();
 }
 
@@ -1047,10 +1061,10 @@ function setupSheet() {
 
 function setAdminPassword() {
   const ui = SpreadsheetApp.getUi();
-  const res = ui.prompt('Admin password', 'Type the password you will use on the admin page (6 characters or more).', ui.ButtonSet.OK_CANCEL);
+  const res = ui.prompt('Admin password', 'Type the password you will use on the admin page (12 characters or more). Three random words work well.', ui.ButtonSet.OK_CANCEL);
   if (res.getSelectedButton() !== ui.Button.OK) return;
   const pw = res.getResponseText().trim();
-  if (pw.length < 6) { ui.alert('Use at least 6 characters.'); return; }
+  if (pw.length < 12) { ui.alert('Use at least 12 characters.'); return; }
   PropertiesService.getScriptProperties().setProperty('ADMIN_PASSWORD', pw);
   ui.alert('Saved. Use this password to log in to the admin page.');
 }

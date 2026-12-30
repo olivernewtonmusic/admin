@@ -7,6 +7,11 @@
   const gbp = n => '£' + Number(n || 0).toLocaleString('en-GB', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
   const P = { made: null, checking: false };
   const OTHER = 'other';
+  const KEY_STEPS = '<ol class="how">' +
+    '<li>In Stripe, open <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">Developers &gt; API keys</a>. Start in test mode, so you can try it without real money.</li>' +
+    '<li>Press <b>Create restricted key</b>. Set <b>Checkout Sessions</b> to <b>Write</b> and <b>PaymentIntents</b> to <b>Read</b>, and leave everything else on None.</li>' +
+    '<li>Copy the key. In your Google Sheet, choose <b>Song requests &gt; Connect Stripe</b> and paste it there.</li>' +
+    '<li>Come back here and refresh.</li></ol>';
   const data = () => window.Admin.data;
   const list = () => data().payments || [];
   const isTest = p => /test/i.test(p.method || '');
@@ -58,9 +63,9 @@
     $('payStripe').innerHTML = !s
       ? '<h2>Update the Apps Script</h2><p class="muted">Payments need the newest <b>Code.gs</b>. Paste it into Apps Script, then Deploy &gt; Manage deployments &gt; pencil &gt; New version &gt; Deploy.</p>'
       : !s.connected
-        ? '<h2>Connect Stripe</h2><p class="muted">Do this once, then you can send payment links. The money goes to your Stripe account.</p><button class="btn btn-grad" type="button" data-stripe="open">Connect Stripe</button>'
+        ? '<h2>Connect Stripe</h2><p class="muted">Do this once, then you can send payment links. The money goes to your Stripe account.</p>' + KEY_STEPS
         : s.test
-          ? '<h2>Test mode</h2><p class="muted">No real money moves. Pay with card number 4242 4242 4242 4242, any future expiry date and any CVC. When it all works, switch to your live key.</p><button class="btn btn-grad" type="button" data-stripe="open">Switch to live</button>'
+          ? '<h2>Test mode</h2><p class="muted">No real money moves. Pay with card number 4242 4242 4242 4242, any future expiry date and any CVC. When it all works, make the same kind of key in live mode and connect that.</p>'
           : '';
     $('payStripe').hidden = !$('payStripe').innerHTML;
     $('payFoot').hidden = !(s && s.connected);
@@ -106,7 +111,7 @@
 
   /* ---------- new payment link ---------- */
   function open(c) {
-    if (!data().stripe.connected) { location.hash = '#payments'; openStripe(); return; }
+    if (!data().stripe.connected) { location.hash = '#payments'; return; }
     P.made = null;
     $('payForm').reset();
     $('payMsg').textContent = '';
@@ -134,7 +139,7 @@
     const other = $('pWho').value === OTHER;
     const amount = Number($('pAmount').value.replace(/[£,\s]/g, ''));
     const payment = {
-      pin: other ? '' : $('pWho').value, customer: $('pName').value.trim(), email: $('pEmail').value.trim(),
+      pin: other ? '' : $('pWho').value, customer: $('pName').value.trim(),
       description: $('pFor').value.trim(), amount, due: $('pDue').value, notes: $('pNotes').value.trim(),
     };
     const wrong = !$('pWho').value ? 'Choose who the payment is from.'
@@ -179,28 +184,6 @@
     } catch (err) { b.disabled = false; fail(err); }
   }
 
-  /* ---------- connecting Stripe ---------- */
-  function openStripe() {
-    $('stripeForm').reset();
-    $('stripeMsg').textContent = '';
-    $('stripeDlg').showModal();
-    $('sKey').focus();
-  }
-  async function connect(e) {
-    e.preventDefault();
-    const key = $('sKey').value.trim();
-    if (!key) { $('stripeMsg').textContent = 'Paste your key first.'; return; }
-    $('stripeGo').disabled = true; $('stripeGo').textContent = 'Checking with Stripe…'; $('stripeMsg').textContent = '';
-    try {
-      data().stripe = (await api('stripeConnect', { key })).stripe;
-      $('stripeForm').reset();
-      $('stripeDlg').close();
-      draw();
-      toast(data().stripe.test ? 'Connected in test mode' : 'Stripe connected');
-    } catch (err) { $('stripeMsg').textContent = err.message; }
-    finally { $('stripeGo').disabled = false; $('stripeGo').textContent = 'Connect'; }
-  }
-
   $('newPayBtn').addEventListener('click', () => open());
   $('paySearch').addEventListener('input', draw);
   $('payList').addEventListener('click', e => { const b = e.target.closest('[data-pay]'); if (b) act(b); });
@@ -210,13 +193,6 @@
     if (b.dataset.pay === 'new') open(data().customers.find(c => c.pin === $('custDetail').dataset.pin));
     else act(b);
   });
-  $('payStripe').addEventListener('click', e => { if (e.target.closest('[data-stripe]')) openStripe(); });
-  $('stripeChange').addEventListener('click', openStripe);
-  $('stripeOff').addEventListener('click', async () => {
-    if (!confirm('Disconnect Stripe? Links you’ve sent will stop taking payments until you connect again.')) return;
-    try { data().stripe = (await api('stripeDisconnect', {})).stripe; draw(); toast('Disconnected'); } catch (err) { fail(err); }
-  });
-  $('stripeForm').addEventListener('submit', connect);
   $('pWho').addEventListener('change', who);
   $('pKinds').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) fillFor(b.dataset.kind); });
   $('payForm').addEventListener('submit', create);

@@ -310,6 +310,7 @@
   .pay-stripe{margin-bottom:1.25rem}
   .pay-stripe p{max-width:62ch;margin-top:.5rem}
   .pay-stripe .btn{margin-top:1rem}
+  .pay-stripe .how{margin:.75rem 0 0;max-width:62ch}
   .card.pay-list{padding-block:.25rem}
   .pay-row{display:grid;grid-template-columns:6.5rem minmax(0,1fr) auto;align-items:start;gap:.3rem 1rem;padding:1rem 0;border-top:1px solid var(--line)}
   .pay-row:first-child{border-top:0}
@@ -438,8 +439,6 @@
     <div id="payList"></div>
     <div class="pay-foot" id="payFoot" hidden>
       <a class="text-link" href="https://dashboard.stripe.com/payments" target="_blank" rel="noopener">Open Stripe (refunds and payouts)</a>
-      <button class="text-link" type="button" id="stripeChange">Change the Stripe key</button>
-      <button class="text-link" type="button" id="stripeOff">Disconnect Stripe</button>
     </div>
   </section>
 
@@ -658,10 +657,7 @@
     </div>
     <div id="payFields">
       <label class="field">Who’s paying<select id="pWho"></select></label>
-      <div class="grid2" id="pOther" hidden>
-        <label class="field">Name<input id="pName" maxlength="120"></label>
-        <label class="field">Email (optional)<input id="pEmail" type="email" maxlength="160"></label>
-      </div>
+      <label class="field" id="pOther" hidden>Their name<input id="pName" maxlength="120"></label>
       <div class="grid2">
         <label class="field">Amount (£)<input id="pAmount" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="50"></label>
         <label class="field">Pay by (optional)<input id="pDue" type="date"></label>
@@ -687,27 +683,6 @@
         <button class="btn btn-ghost" type="button" id="payCopy">Copy link</button>
         <a class="btn btn-grad" id="paySend" href="https://wa.me/" target="_blank" rel="noopener">Send on WhatsApp</a>
       </div>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="stripeDlg" aria-labelledby="stripeDlgTitle">
-  <form class="dlg" id="stripeForm" novalidate>
-    <div class="dlg-head">
-      <h2 id="stripeDlgTitle">Connect Stripe</h2>
-      <button class="x" type="button" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <ol class="how">
-      <li>In Stripe, open <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">Developers &gt; API keys</a>. Start in test mode, so you can try it without real money.</li>
-      <li>Press <b>Create restricted key</b>. If it asks how you’ll use it, choose building your own integration.</li>
-      <li>Set <b>Checkout Sessions</b> to <b>Write</b> and <b>PaymentIntents</b> to <b>Read</b>. Leave everything else on None.</li>
-      <li>Create it, copy the key (it starts <code>rk_test_</code> or <code>rk_live_</code>) and paste it here.</li>
-    </ol>
-    <label class="field">Restricted key<input id="sKey" type="password" autocomplete="off" maxlength="300"><small>Kept in the Apps Script, not in this browser. It can’t send refunds or payouts.</small></label>
-    <p class="msg" id="stripeMsg" role="alert"></p>
-    <div class="dlg-foot">
-      <button class="btn btn-ghost" type="button" data-close>Cancel</button>
-      <button class="btn btn-grad" type="submit" id="stripeGo">Connect</button>
     </div>
   </form>
 </dialog>

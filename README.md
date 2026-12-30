@@ -19,7 +19,7 @@ Sheet, run by the Apps Script in `apps-script/Code.gs`.
 | `campaigns.js` | The Campaigns tab: poster, caption, posting, sharing, Facebook groups |
 | `chatparse.js` | Reads WhatsApp messages and finds the date, times, event, venue, phone and email |
 | `whatsapp.js` | The WhatsApp tab: booking details from a chat, saving the customer, ready-made replies |
-| `payments.js` | The Payments tab: making and sending payment links, connecting Stripe |
+| `payments.js` | The Payments tab: making and sending payment links |
 | `images/photos/` | Photos to put on posters (from the main site) |
 | `apps-script/Code.gs` | The backend. Paste it into the Google Sheet's Apps Script |
 
@@ -158,15 +158,17 @@ and Stripe's own page takes the card. Each link is for one payment and doesn't r
    gets added to the sheet by itself.
 2. In Stripe's test mode: **Developers > API keys > Create restricted key**. Set **Checkout Sessions** to **Write** and
    **PaymentIntents** to **Read**, and leave the rest on None.
-3. In the admin: **Payments > Connect Stripe**, paste the key. It tries the key out before saving it, and says which
-   permission is missing if there is one.
+3. Reload the Google Sheet, then **Song requests > Connect Stripe** and paste the key. It tries the key out before
+   saving it, and says which permission is missing if there is one. This is only in the sheet, not on the admin page, so
+   someone who learns your admin password can't send your payments to their own Stripe account.
 4. Send yourself a link and pay it with card 4242 4242 4242 4242, any future expiry date and any CVC.
-5. Make the same kind of key in live mode and use **Switch to live**. Cancel any test links you haven't paid first.
+5. Make the same kind of key in live mode and connect that one the same way. Cancel any test links you haven't paid first.
 
 ## How safe is it?
 It's meant to be simple, not bank-level:
 - Customers need a 4-digit PIN. After 30 wrong PINs in 10 minutes, PIN logins pause for 10 minutes.
-- The admin password is checked by the sheet and is never in this page's code. 10 wrong tries pauses admin logins.
+- The admin password is checked by the sheet and is never in this page's code. 10 wrong tries pauses admin logins for 10 minutes,
+  for you too. Use a long one that you don't use anywhere else.
 - The web app URL is public (it's in `config.js`), but it only answers to a PIN or the password.
 - Customer details stay in your Google Sheet. Don't share the sheet with anyone who shouldn't see them.
 - Your Facebook and Instagram keys are kept in the Apps Script (Script Properties), not in the sheet or this page.
