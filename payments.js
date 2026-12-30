@@ -8,9 +8,9 @@
   const P = { made: null, checking: false };
   const OTHER = 'other';
   const KEY_STEPS = '<ol class="how">' +
-    '<li>In Stripe, open <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">Developers &gt; API keys</a>. Start in test mode, so you can try it without real money.</li>' +
-    '<li>Press <b>Create restricted key</b>. Set <b>Checkout Sessions</b> to <b>Write</b>, and <b>PaymentIntents</b>, <b>Charges</b> and <b>Disputes</b> to <b>Read</b>. Leave everything else on None.</li>' +
-    '<li>Copy the key. In your Google Sheet, choose <b>Song requests &gt; Connect Stripe</b> and paste it there.</li>' +
+    '<li>In Stripe, open <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">API keys</a>. Start in a <b>sandbox</b> (Stripe\u2019s test mode), so you can try it without real money.</li>' +
+    '<li>Press <b>Create secret key</b>, say you\u2019re building your own integration, and choose <b>custom permissions</b> (not full access). Set <b>Checkout Sessions</b> to <b>Write</b>, and <b>PaymentIntents</b>, <b>Charges</b> and <b>Disputes</b> to <b>Read</b>. Leave everything else on None.</li>' +
+    '<li>Copy the key (it starts rk_test_). In your Google Sheet, choose <b>Song requests &gt; Connect Stripe</b> and paste it there.</li>' +
     '<li>Come back here and refresh.</li></ol>';
   const data = () => window.Admin.data;
   const list = () => data().payments || [];

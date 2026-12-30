@@ -163,14 +163,16 @@ and Stripe's own page takes the card. Each link is for one payment and doesn't r
 ### Connect Stripe (once)
 1. Put the newest `Code.gs` in Apps Script and deploy a **New version** (see step 2 of the set-up). The Payments tab
    gets added to the sheet by itself.
-2. In Stripe's test mode: **Developers > API keys > Create restricted key**. Set **Checkout Sessions** to **Write**, and
-   **PaymentIntents**, **Charges** and **Disputes** to **Read** (those two are for spotting refunds and disputes).
-   Leave the rest on None.
+2. In a Stripe **sandbox** (what Stripe now calls test mode), open **API keys** and press **Create secret key**. Say
+   you're building your own integration and choose **custom permissions**, not full access. Set **Checkout Sessions** to
+   **Write**, and **PaymentIntents**, **Charges** and **Disputes** to **Read** (those two are for spotting refunds and
+   disputes). Leave the rest on None. The key starts `rk_test_`.
 3. Reload the Google Sheet, then **Song requests > Connect Stripe** and paste the key. It tries the key out before
    saving it, and says which permission is missing if there is one. This is only in the sheet, not on the admin page, so
    someone who learns your admin password can't send your payments to their own Stripe account.
 4. Send yourself a link and pay it with card 4242 4242 4242 4242, any future expiry date and any CVC.
-5. Make the same kind of key in live mode and connect that one the same way. Cancel any test links you haven't paid first.
+5. Make the same kind of key in live mode and connect that one the same way. Stripe only shows a live key once, so copy
+   it straight away. Cancel any test links you haven't paid first.
 
 Connecting a different key, or **Disconnect Stripe**, first closes any Stripe page a customer has open, so nobody can
 pay one the new key can't see. They just press Pay again. If an old page can't be closed (say the old key was deleted
