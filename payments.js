@@ -9,12 +9,16 @@
   const OTHER = 'other';
   const KEY_STEPS = '<ol class="how">' +
     '<li>In Stripe, open <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">Developers &gt; API keys</a>. Start in test mode, so you can try it without real money.</li>' +
-    '<li>Press <b>Create restricted key</b>. Set <b>Checkout Sessions</b> to <b>Write</b> and <b>PaymentIntents</b> to <b>Read</b>, and leave everything else on None.</li>' +
+    '<li>Press <b>Create restricted key</b>. Set <b>Checkout Sessions</b> to <b>Write</b>, and <b>PaymentIntents</b>, <b>Charges</b> and <b>Disputes</b> to <b>Read</b>. Leave everything else on None.</li>' +
     '<li>Copy the key. In your Google Sheet, choose <b>Song requests &gt; Connect Stripe</b> and paste it there.</li>' +
     '<li>Come back here and refresh.</li></ol>';
   const data = () => window.Admin.data;
   const list = () => data().payments || [];
   const isTest = p => /test/i.test(p.method || '');
+  const isStripe = p => /^Stripe/.test(p.method || '') && /^pi_\w+$/.test(p.intent || '');
+  const pence = n => Math.round(Number(n || 0) * 100); // sums in whole pence, since 0.1 + 0.2 isn't 0.3
+  const stillOwed = p => p.status === 'Part paid' ? Math.max(pence(p.amount) - pence(p.paidAmount), 0) : pence(p.amount);
+  const stripeUrl = p => 'https://dashboard.stripe.com/' + (isTest(p) ? 'test/' : '') + 'payments/' + encodeURIComponent(p.intent);
 
   function phoneFor(p) {
     const c = p.pin && data().customers.find(x => x.pin === p.pin);
@@ -38,7 +42,17 @@
   /* ---------- drawing ---------- */
   function statusText(p) {
     const when = p.paid ? ' ' + new Date(p.paid).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
-    if (p.status === 'Paid') return `<span class="pay-s paid">Paid${esc(when)}</span><span class="sub">${esc(isTest(p) ? 'Test, not real money' : p.method === 'Stripe' ? 'By card' : p.method)}</span>`;
+    const how = isTest(p) ? 'Test, not real money' : p.method === 'Stripe' ? 'By card' : p.method;
+    const refunded = p.refunded > 0 ? `<span class="sub">${esc(gbp(p.refunded))} refunded</span>` : '';
+    if (p.status === 'Paid') {
+      const over = p.paidAmount && pence(p.paidAmount) > pence(p.amount) ? `<span class="sub">They paid ${esc(gbp(p.paidAmount))}</span>` : '';
+      return `<span class="pay-s paid">Paid${esc(when)}</span><span class="sub">${esc(how)}</span>${over}${refunded}`;
+    }
+    if (p.status === 'Part paid') {
+      return `<span class="pay-s late">Part paid${esc(when)}</span><span class="sub">${esc(gbp(p.paidAmount))} of ${esc(gbp(p.amount))}, ${esc(gbp(stillOwed(p) / 100))} to go</span>${refunded}`;
+    }
+    if (p.status === 'Disputed') return '<span class="pay-s late">Disputed</span><span class="sub">Their bank is questioning it. Answer in Stripe</span>';
+    if (p.status === 'Refunded' && p.refunded > 0) return `<span class="pay-s">Refunded</span>${refunded}`;
     if (p.status === 'Processing') return '<span class="pay-s wait">On its way</span><span class="sub">Their bank is processing it</span>';
     if (p.status !== 'Unpaid') return `<span class="pay-s">${esc(p.status)}</span>`;
     const late = p.due && p.due < today();
@@ -47,12 +61,19 @@
   }
   function row(p, onCustomer) {
     const who = p.pin && !onCustomer ? `<a href="#customer/${esc(p.pin)}">${esc(p.customer)}</a>` : esc(p.customer);
+    // Stripe payments show refunds by themselves, so those get a link to Stripe instead of "Mark as refunded".
+    const inStripe = label => `<a class="text-link" href="${esc(stripeUrl(p))}" target="_blank" rel="noopener">${label}</a>`;
+    const refund = isStripe(p) ? inStripe('Refund in Stripe') : '<button class="text-link" type="button" data-pay="refunded">Mark as refunded</button>';
     const acts = p.status === 'Unpaid'
       ? `<a class="btn btn-ghost btn-sm" href="${esc(waTo(phoneFor(p), message(p)))}" target="_blank" rel="noopener">WhatsApp</a>` +
         '<button class="btn btn-ghost btn-sm" type="button" data-pay="copy">Copy link</button>' +
         '<button class="text-link" type="button" data-pay="paid">Paid another way</button>' +
         '<button class="text-link" type="button" data-pay="cancelled">Cancel</button>'
-      : p.status === 'Paid' ? '<button class="text-link" type="button" data-pay="refunded">Mark as refunded</button>' : '';
+      : p.status === 'Part paid'
+        ? '<button class="btn btn-ghost btn-sm" type="button" data-pay="rest">Ask for the rest</button>' +
+          '<button class="text-link" type="button" data-pay="accept">Accept as paid</button>' + refund
+        : p.status === 'Paid' ? refund
+          : p.status === 'Disputed' && isStripe(p) ? inStripe('Open in Stripe') : '';
     return `<div class="pay-row" data-id="${esc(p.id)}"><span class="pay-amt">${esc(gbp(p.amount))}</span>` +
       `<div class="pay-main"><b>${onCustomer ? esc(p.description) : who}</b>${onCustomer ? '' : `<span class="sub">${esc(p.description)}</span>`}` +
       (p.notes ? `<span class="sub">Note: ${esc(p.notes)}</span>` : '') + '</div>' +
@@ -76,14 +97,15 @@
     drawStripe();
     const q = $('paySearch').value.trim().toLowerCase();
     const all = list().filter(p => !q || [p.customer, p.description, p.amount, p.notes].join(' ').toLowerCase().includes(q));
-    const open = all.filter(p => p.status === 'Unpaid' || p.status === 'Processing')
+    const disputed = all.filter(p => p.status === 'Disputed');
+    const open = all.filter(p => p.status === 'Unpaid' || p.status === 'Processing' || p.status === 'Part paid')
       .sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
     const paid = all.filter(p => p.status === 'Paid').sort((a, b) => String(b.paid).localeCompare(String(a.paid)));
-    const rest = all.filter(p => !open.includes(p) && !paid.includes(p));
-    const owed = open.reduce((n, p) => n + p.amount, 0);
+    const rest = all.filter(p => !open.includes(p) && !paid.includes(p) && !disputed.includes(p));
+    const owed = open.reduce((n, p) => n + stillOwed(p), 0) / 100;
     $('paySum').textContent = open.length ? `${gbp(owed)} still to come in` : list().length ? 'Nothing outstanding' : '';
     const group = (title, ps) => ps.length ? `<h2 class="section-label">${title}</h2><div class="card pay-list">${ps.map(p => row(p)).join('')}</div>` : '';
-    $('payList').innerHTML = group('Waiting', open) + group('Paid', paid) + group('Cancelled and refunded', rest) ||
+    $('payList').innerHTML = group('Disputed', disputed) + group('Waiting', open) + group('Paid', paid) + group('Cancelled and refunded', rest) ||
       (list().length ? '<p class="empty">No payments match that.</p>' : data().stripe && data().stripe.connected ? '<p class="empty">No payments yet. Make a link and send it to a customer.</p>' : '');
   }
   // The card on a customer's own page
@@ -110,7 +132,8 @@
   }
 
   /* ---------- new payment link ---------- */
-  function open(c) {
+  // "rest" is a part-paid payment: the new link is for what's still owed on it.
+  function open(c, rest) {
     if (!data().stripe.connected) { location.hash = '#payments'; return; }
     P.made = null;
     $('payForm').reset();
@@ -119,11 +142,19 @@
     $('pWho').innerHTML = '<option value="">Choose a customer</option>' + cs.map(x => `<option value="${esc(x.pin)}">${esc(x.name || 'No name')}${x.date ? ' · ' + esc(fmtDate(x.date, { weekday: undefined })) : ''}</option>`).join('') +
       `<option value="${OTHER}">Someone else</option>`;
     $('pWho').value = c ? c.pin : '';
+    if (rest) {
+      const theirs = rest.pin && cs.some(x => x.pin === rest.pin);
+      $('pWho').value = theirs ? rest.pin : OTHER;
+      if (!theirs) $('pName').value = rest.customer || '';
+      $('pAmount').value = (stillOwed(rest) / 100).toFixed(2).replace(/\.00$/, '');
+      $('pFor').value = ('Rest of ' + rest.description).slice(0, 200);
+      $('pDue').value = rest.due || '';
+    }
     who();
     $('payFields').hidden = false; $('payDone').hidden = true;
-    $('payDlgTitle').textContent = 'New payment link';
+    $('payDlgTitle').textContent = rest ? 'Ask for the rest' : 'New payment link';
     $('payDlg').showModal();
-    $(c ? 'pAmount' : 'pWho').focus();
+    $(rest ? 'payGo' : c ? 'pAmount' : 'pWho').focus();
   }
   function who() {
     $('pOther').hidden = $('pWho').value !== OTHER;
@@ -170,16 +201,18 @@
     if (!p) return;
     const to = b.dataset.pay;
     if (to === 'copy') { try { await copyLink(p); } catch (err) { fail(err); } return; }
+    if (to === 'rest') { open(null, p); return; }
     const ask = {
       paid: `Mark ${gbp(p.amount)} from ${p.customer} as paid in cash or by bank transfer? Their link will stop taking payments.`,
       cancelled: `Cancel the ${gbp(p.amount)} payment from ${p.customer}? Their link will stop working.`,
-      refunded: `Mark ${gbp(p.amount)} from ${p.customer} as refunded? This only updates your list. Send the money back in Stripe.`,
+      refunded: `Mark ${gbp(p.paidAmount || p.amount)} from ${p.customer} as refunded? This only updates your list, so give the money back first.`,
+      accept: `${p.customer} paid ${gbp(p.paidAmount)} of ${gbp(p.amount)}. Accept ${gbp(p.paidAmount)} as the full amount? The other ${gbp(stillOwed(p) / 100)} won't be asked for.`,
     }[to];
     if (!ask || !confirm(ask)) return;
     b.disabled = true;
     try {
       put((await api('setPayment', { id: p.id, to })).payment);
-      toast({ paid: 'Marked as paid', cancelled: 'Payment cancelled', refunded: 'Marked as refunded' }[to]);
+      toast({ paid: 'Marked as paid', cancelled: 'Payment cancelled', refunded: 'Marked as refunded', accept: 'Accepted as paid' }[to]);
       redraw();
     } catch (err) { b.disabled = false; fail(err); }
   }

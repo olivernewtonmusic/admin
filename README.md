@@ -147,28 +147,42 @@ and Stripe's own page takes the card. Each link is for one payment and doesn't r
 
 - **Waiting** turns to **Paid** when Stripe says the money has gone through. Opening the Payments tab checks with
   Stripe, so it's right even if the customer closed the page early. If you're looking at the sheet instead, open the tab first.
+- **Part paid** means they paid less than the amount asked for. That happens if you raise the amount in the sheet while
+  they still have Stripe's page open at the old price. Press **Ask for the rest** to send a link for what's left, or
+  **Accept as paid** if you're happy with what came in.
 - **Paid another way** is for cash or a bank transfer. **Cancel** stops the link working.
-- **Refunds** are done in Stripe. Then press **Mark as refunded** here, because Stripe refunds don't show up by themselves.
-- Deleting a customer keeps their payments, for your records.
+- **Refunds** for card payments are done in Stripe (each one has a **Refund in Stripe** link). They show up here by
+  themselves, as do **disputes** (when a customer asks their bank for the money back). Both appear when you next open
+  the Payments tab, and each payment is checked at most once an hour, for 180 days. A disputed payment goes to the top;
+  answer the dispute in Stripe. For cash payments, give the money back yourself and press **Mark as refunded**.
+- Deleting a customer keeps their payments, for your records. A customer changing their name on the song-request page
+  doesn't change it on their payments.
 - Email receipts are a Stripe setting: **Settings > Customer emails > Successful payments**.
 - Which ways to pay show up (card, Apple Pay, Google Pay, Klarna and so on) is in Stripe: **Settings > Payment methods**.
 
 ### Connect Stripe (once)
 1. Put the newest `Code.gs` in Apps Script and deploy a **New version** (see step 2 of the set-up). The Payments tab
    gets added to the sheet by itself.
-2. In Stripe's test mode: **Developers > API keys > Create restricted key**. Set **Checkout Sessions** to **Write** and
-   **PaymentIntents** to **Read**, and leave the rest on None.
+2. In Stripe's test mode: **Developers > API keys > Create restricted key**. Set **Checkout Sessions** to **Write**, and
+   **PaymentIntents**, **Charges** and **Disputes** to **Read** (those two are for spotting refunds and disputes).
+   Leave the rest on None.
 3. Reload the Google Sheet, then **Song requests > Connect Stripe** and paste the key. It tries the key out before
    saving it, and says which permission is missing if there is one. This is only in the sheet, not on the admin page, so
    someone who learns your admin password can't send your payments to their own Stripe account.
 4. Send yourself a link and pay it with card 4242 4242 4242 4242, any future expiry date and any CVC.
 5. Make the same kind of key in live mode and connect that one the same way. Cancel any test links you haven't paid first.
 
+Connecting a different key, or **Disconnect Stripe**, first closes any Stripe page a customer has open, so nobody can
+pay one the new key can't see. They just press Pay again. If an old page can't be closed (say the old key was deleted
+in Stripe), that link is paused and the Payments tab says what to do.
+
 ## How safe is it?
 It's meant to be simple, not bank-level:
 - Customers need a 4-digit PIN. After 30 wrong PINs in 10 minutes, PIN logins pause for 10 minutes.
-- The admin password is checked by the sheet and is never in this page's code. 10 wrong tries pauses admin logins for 10 minutes,
-  for you too. Use a long one that you don't use anywhere else.
+- The admin password is checked by the sheet and is never in this page's code. 10 wrong tries pauses admin logins for
+  10 minutes. Devices you've already logged in on have their own count, so someone guessing can't lock you out of
+  them, but a new device has to wait. Setting a new admin password makes every device log in again. Use a long
+  password that you don't use anywhere else.
 - The web app URL is public (it's in `config.js`), but it only answers to a PIN or the password.
 - Customer details stay in your Google Sheet. Don't share the sheet with anyone who shouldn't see them.
 - Your Facebook and Instagram keys are kept in the Apps Script (Script Properties), not in the sheet or this page.
@@ -176,3 +190,5 @@ It's meant to be simple, not bank-level:
 - Your Stripe key is kept there too. It's a restricted key, so it can take payments but can't send refunds or payouts.
 - Card details only ever go to Stripe. The price comes from the sheet, so customers can't change it. Anyone who has a
   payment link can see the first name, the amount and what it's for.
+- The pay page is capped at 40 Stripe checks per link, and 1,000 across all links, every 6 hours. That way nobody can use
+  up Google's daily allowance by reloading it over and over. Real customers never get near the caps.

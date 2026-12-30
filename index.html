@@ -748,14 +748,16 @@
     set(k, v, keep) { try { (keep ? localStorage : sessionStorage).setItem(k, v); } catch (e) { /* ignore */ } },
     del(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
-  const A = { api: String(window.SONG_REQUESTS_API || '').trim() || store.get('sra.api') || '', pw: store.get('sra.pw') || '', data: null, lib: null, parsed: null, editing: null };
+  // device: this browser's token from the sheet. It isn't a login by itself: it only stops someone else's wrong
+  // passwords from locking this device out. It stays after logging out, and a new admin password clears them all.
+  const A = { api: String(window.SONG_REQUESTS_API || '').trim() || store.get('sra.api') || '', pw: store.get('sra.pw') || '', device: store.get('sra.dev') || '', data: null, lib: null, parsed: null, editing: null };
 
   /* ---------- API ---------- */
   class ApiError extends Error { constructor(m, code) { super(m); this.code = code; } }
   async function api(action, data) {
     let res;
     try {
-      res = await fetch(A.api, { method: 'POST', redirect: 'follow', body: JSON.stringify(Object.assign({ action, password: A.pw }, data)) });
+      res = await fetch(A.api, { method: 'POST', redirect: 'follow', body: JSON.stringify(Object.assign({ action, password: A.pw, device: A.device }, data)) });
     } catch (e) { throw new ApiError("Can't reach the sheet. Check the web app URL and your connection.", 'net'); }
     let out;
     try { out = await res.json(); } catch (e) { throw new ApiError("The web app didn't answer properly. Is it deployed with access set to Anyone?", 'net'); }
@@ -869,6 +871,7 @@
   async function load() {
     const res = await api('adminData', {});
     A.data = res;
+    if (res.device && res.device !== A.device) { A.device = res.device; store.set('sra.dev', res.device, true); }
     $('tabs').hidden = false; $('topActions').hidden = false;
     $('sheetLink').href = res.sheetUrl || '#';
     const fresh = res.requests.filter(r => r.status === 'New').length;
