@@ -1,12 +1,13 @@
 # Oliver Newton admin
 
-Oliver Newton's admin page, served at [admin.olivernewton.uk](https://admin.olivernewton.uk/). It does three jobs:
+Oliver Newton's admin page, served at [admin.olivernewton.uk](https://admin.olivernewton.uk/). It does four jobs:
 
 - **Song requests.** Customers pick songs at [portal.olivernewton.uk](https://portal.olivernewton.uk/) (the `portal` repo) with a 4-digit PIN.
 - **Campaigns.** Make posters in the olivernewton.uk style, then post them to Facebook, Instagram and everywhere else.
 - **WhatsApp.** Paste a customer's messages to pick out the date and booking details, then reply in one tap.
+- **Payments.** Send customers a link to pay by card at olivernewton.uk/pay/, and see who's paid.
 
-Everything (customers, PINs, requests, the rekordbox library, campaigns and Facebook groups) lives in one Google
+Everything (customers, PINs, requests, the rekordbox library, campaigns, Facebook groups and payments) lives in one Google
 Sheet, run by the Apps Script in `apps-script/Code.gs`.
 
 | File | What it is |
@@ -18,6 +19,7 @@ Sheet, run by the Apps Script in `apps-script/Code.gs`.
 | `campaigns.js` | The Campaigns tab: poster, caption, posting, sharing, Facebook groups |
 | `chatparse.js` | Reads WhatsApp messages and finds the date, times, event, venue, phone and email |
 | `whatsapp.js` | The WhatsApp tab: booking details from a chat, saving the customer, ready-made replies |
+| `payments.js` | The Payments tab: making and sending payment links, connecting Stripe |
 | `images/photos/` | Photos to put on posters (from the main site) |
 | `apps-script/Code.gs` | The backend. Paste it into the Google Sheet's Apps Script |
 
@@ -33,12 +35,13 @@ Sheet, run by the Apps Script in `apps-script/Code.gs`.
    That warning is normal for your own scripts.
 5. **Song requests > Set admin password**. This is the password for the admin page.
 
-You now have five tabs: **Customers**, **Requests**, **Library**, **Campaigns** and **Groups**.
+You now have six tabs: **Customers**, **Requests**, **Library**, **Campaigns**, **Groups** and **Payments**.
 
 ### 2. Turn it into a web app
 1. In Apps Script: **Deploy > New deployment**. Click the gear and choose **Web app**.
 2. Execute as: **Me**. Who has access: **Anyone**. Press **Deploy** and copy the **Web app URL** (it ends in `/exec`).
-3. Paste that URL into `config.js` here and into `config.js` in the `portal` repo.
+3. Paste that URL into `config.js` here, into `config.js` in the `portal` repo, and into `API` near the bottom of
+   `pay/index.html` in the `olivernewton.uk` repo.
 
 When you change `Code.gs` later: **Deploy > Manage deployments > pencil > Version: New version > Deploy**.
 The URL stays the same.
@@ -136,6 +139,30 @@ partner company. A number that's only on the API can't use the phone app.)
 The chat itself stays on your device. Only the details you save go into the Google Sheet. Each customer's page has
 a **Reply or paste a chat** button that opens this tab for them.
 
+## Payments
+
+**Payments > New payment link** (or **Request a payment** on a customer's page): pick who's paying, the amount and what
+it's for, then send the link on WhatsApp. The link opens a page on olivernewton.uk with the amount and a Pay button,
+and Stripe's own page takes the card. Each link is for one payment and doesn't run out.
+
+- **Waiting** turns to **Paid** when Stripe says the money has gone through. Opening the Payments tab checks with
+  Stripe, so it's right even if the customer closed the page early. If you're looking at the sheet instead, open the tab first.
+- **Paid another way** is for cash or a bank transfer. **Cancel** stops the link working.
+- **Refunds** are done in Stripe. Then press **Mark as refunded** here, because Stripe refunds don't show up by themselves.
+- Deleting a customer keeps their payments, for your records.
+- Email receipts are a Stripe setting: **Settings > Customer emails > Successful payments**.
+- Which ways to pay show up (card, Apple Pay, Google Pay, Klarna and so on) is in Stripe: **Settings > Payment methods**.
+
+### Connect Stripe (once)
+1. Put the newest `Code.gs` in Apps Script and deploy a **New version** (see step 2 of the set-up). The Payments tab
+   gets added to the sheet by itself.
+2. In Stripe's test mode: **Developers > API keys > Create restricted key**. Set **Checkout Sessions** to **Write** and
+   **PaymentIntents** to **Read**, and leave the rest on None.
+3. In the admin: **Payments > Connect Stripe**, paste the key. It tries the key out before saving it, and says which
+   permission is missing if there is one.
+4. Send yourself a link and pay it with card 4242 4242 4242 4242, any future expiry date and any CVC.
+5. Make the same kind of key in live mode and use **Switch to live**. Cancel any test links you haven't paid first.
+
 ## How safe is it?
 It's meant to be simple, not bank-level:
 - Customers need a 4-digit PIN. After 30 wrong PINs in 10 minutes, PIN logins pause for 10 minutes.
@@ -144,3 +171,6 @@ It's meant to be simple, not bank-level:
 - Customer details stay in your Google Sheet. Don't share the sheet with anyone who shouldn't see them.
 - Your Facebook and Instagram keys are kept in the Apps Script (Script Properties), not in the sheet or this page.
   Anyone with your admin password could post as you, so keep it to yourself.
+- Your Stripe key is kept there too. It's a restricted key, so it can take payments but can't send refunds or payouts.
+- Card details only ever go to Stripe. The price comes from the sheet, so customers can't change it. Anyone who has a
+  payment link can see the first name, the amount and what it's for.
