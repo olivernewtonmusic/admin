@@ -77,9 +77,39 @@ const SCHEMA = {
     ['url', 'URL', 'text'],
     ['added', 'Added', 'when'],
   ],
+  Payments: [
+    ['id', 'ID', 'text'],
+    ['created', 'Created', 'when'],
+    ['pin', 'PIN', 'text'],
+    ['customer', 'Customer', 'text'],
+    ['description', 'For', 'text'],
+    ['amount', 'Amount', 'money'],
+    ['due', 'Pay by', 'text'],
+    ['status', 'Status', 'paystatus'],
+    ['method', 'Paid with', 'text'],
+    ['paid', 'Paid on', 'when'],
+    ['paidAmount', 'Amount paid', 'money'],
+    ['refunded', 'Refunded', 'money'],
+    ['notes', 'My notes', 'text'],
+    ['intent', 'Stripe payment', 'text'],
+    ['session', 'Stripe page open', 'text'],
+    ['attempt', 'Last Stripe page', 'text'],
+  ],
 };
 // Facebook Graph API. Meta supports each version for about two years; bump this when they retire it.
 const GRAPH = 'https://graph.facebook.com/v26.0/';
+// Stripe. Payment links open this page, and the version pins how Stripe's answers look.
+const PAY_PAGE = 'https://olivernewton.uk/pay/';
+const STRIPE_VERSION = '2024-06-20';
+const PAY_MAX = 10000; // pounds, to catch a slipped decimal point
+const PAY_STATUSES = ['Unpaid', 'Processing', 'Part paid', 'Paid', 'Disputed', 'Refunded', 'Cancelled'];
+const SETTLED = ['Part paid', 'Paid', 'Disputed', 'Refunded']; // money has come in, so the link can't be paid again
+const RECHECK = ['Part paid', 'Paid', 'Disputed']; // asked about again, to catch refunds and disputes
+const RECHECK_DAYS = 180;     // card disputes can arrive months after a payment
+const RECHECK_PER_VISIT = 25; // payments asked about each time the Payments tab opens
+// Each pay-page visit can ask Stripe something, and Google allows 20,000 such calls a day on a free account.
+// These caps (per 6 hours) stop one link, or a script hammering the page, from using them all up.
+const PUBLIC_STRIPE = { link: 40, all: 1000 };
 const LIB_KEYS = SCHEMA.Library.map(c => c[0]);
 const TYPES = { must: 'Must play', want: 'Would like', avoid: 'Do not play' };
 const STATUSES = ['New', 'Added', 'Played', "Can't get"];
@@ -111,6 +141,13 @@ const ACTIONS = {
   metaConnect: metaConnect,
   metaDisconnect: metaDisconnect,
   postMeta: postMeta,
+  // payments (admin)
+  payments: payments,
+  savePayment: savePayment,
+  setPayment: setPayment,
+  // the pay page (needs the payment's link)
+  paymentInfo: paymentInfo,
+  startPayment: startPayment,
 };
 
 class Problem extends Error {
@@ -126,7 +163,7 @@ function doGet(e) {
 
 function doPost(e) {
   let req;
-  try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
+  try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}') || {}; }
   catch (err) { return json_({ ok: false, error: 'Bad request.', code: 'bad' }); }
   return respond_(req);
 }
@@ -162,7 +199,7 @@ function login(req) {
 }
 
 function library(req) {
-  customer_(req);
+  withLock_(() => customer_(req)); // one at a time, so a burst of guesses can't slip past the wrong-PIN count
   const songs = rows_(tab_('Library'))
     .filter(s => s.id && s.title)
     .map(s => [s.id, s.artist, s.title, s.version, s.genre, num_(s.bpm), s.added]);
@@ -294,7 +331,10 @@ function adminData(req) {
     customers: customers,
     requests: requests,
     library: libMeta_(),
+    payments: paymentList_(),
+    stripe: stripeStatus_(),
     sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl(),
+    device: deviceFor_(req),
   };
 }
 
@@ -328,7 +368,11 @@ function saveCustomer(req) {
       const oldName = existing.name;
       updateRow_(t, existing, data);
       const newName = data.name || oldName;
-      if (pin !== oldPin || newName !== oldName) renameInRequests_(oldPin, pin, newName);
+      if (pin !== oldPin || newName !== oldName) {
+        renameInRequests_(oldPin, pin, newName);
+        // Payments follow a new PIN, but only unpaid ones take the new name: the rest keep the name they were paid under.
+        movePayments_(oldPin, p => Object.assign({ pin: pin }, payStatus_(p.status) === 'Unpaid' ? { customer: newName } : {}));
+      }
     } else {
       data.created = new Date();
       addRow_(t, data);
@@ -352,6 +396,7 @@ function deleteCustomer(req) {
     const theirs = rows_(rt).filter(r => r.pin === pin).map(r => r._row).sort((a, b) => b - a);
     theirs.forEach(row => rt.sh.deleteRow(row));
     t.sh.deleteRow(c._row);
+    movePayments_(pin, { pin: '' }); // keep the payment records, but don't let the next person with this PIN inherit them
     return { deleted: pin, requestsDeleted: theirs.length };
   });
 }
@@ -428,13 +473,42 @@ function uploadLibrary(req) {
 }
 
 function admin_(req) {
-  guard_('admin');
   const pw = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
   if (!pw) throw new Problem('No admin password yet. In the Google Sheet use Song requests > Set admin password.', 'nopass');
-  if (String(req.password || '') !== pw) {
-    fail_('admin');
-    throw new Problem('Wrong password.', 'auth');
-  }
+  // A device that has logged in before keeps its own count of wrong tries, so someone guessing can't lock Oliver out.
+  const dev = knownDevice_(req.device);
+  // The count is checked and added to in one step, so guesses sent all at once can't slip in before they're counted.
+  withLock_(() => {
+    guard_('admin', dev);
+    if (String(req.password || '') !== pw) {
+      fail_('admin', dev);
+      throw new Problem('Wrong password.', 'auth');
+    }
+  });
+}
+
+/* Devices that have logged in. Each one gets a long random token, kept in its browser; only a hash of it is kept here.
+   The token alone doesn't log anyone in: it only means wrong tries from elsewhere can't lock that device out. */
+function devices_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('ADMIN_DEVICES') || '[]'); } catch (e) { return []; }
+}
+
+function knownDevice_(token) {
+  const t = String(token || '');
+  if (!/^[a-f0-9]{32}$/.test(t)) return '';
+  const h = digest_(t);
+  return devices_().indexOf(h) >= 0 ? h : '';
+}
+
+// Only called after the password was right.
+function deviceFor_(req) {
+  if (knownDevice_(req.device)) return String(req.device);
+  const token = Utilities.getUuid().replace(/-/g, '').toLowerCase();
+  withLock_(() => {
+    const list = devices_().concat(digest_(token)).slice(-20); // the 20 most recent devices
+    PropertiesService.getScriptProperties().setProperty('ADMIN_DEVICES', JSON.stringify(list));
+  });
+  return token;
 }
 
 /* ---------- campaigns ---------- */
@@ -690,6 +764,439 @@ function graphIg_(method, path, params) {
   throw last || new Problem('Facebook and Instagram aren\u2019t connected.', 'nometa');
 }
 
+/* ---------- payments (Stripe) ---------- */
+
+/* How a payment works: the admin page adds a row to the Payments tab and gets a link to PAY_PAGE. That page asks
+   for the row by its long random ID, and "Pay" opens a Stripe Checkout page made here from the amount in the
+   sheet, so nobody can change the price in their browser. A row only turns to Paid once Stripe itself says so.
+   The Stripe key lives in Script Properties, never in the sheet or a web page. */
+
+function payments(req) {
+  admin_(req);
+  const warnings = [];
+  if (stripeKey_()) {
+    const all = rows_(tab_('Payments')).filter(p => p.id);
+    // Catch anyone who paid and closed the tab before coming back to the site.
+    const waiting = all.filter(p => p.session && ['Unpaid', 'Processing'].indexOf(payStatus_(p.status)) >= 0);
+    for (let i = 0; i < waiting.length; i++) {
+      try { checkPayment_(waiting[i]); } catch (e) {
+        if (!(e instanceof Problem)) throw e;
+        warnings.push(e.message);
+        break;
+      }
+    }
+    // Ask again about recent card payments, so a refund or a dispute made in Stripe shows up here.
+    const cache = CacheService.getScriptCache();
+    const mode = stripeStatus_().test ? 'Stripe (test)' : 'Stripe';
+    const since = Date.now() - RECHECK_DAYS * 864e5;
+    const paid = all.filter(p => /^pi_/.test(p.intent || '') && p.method === mode && RECHECK.indexOf(payStatus_(p.status)) >= 0 &&
+      new Date(p.paid).getTime() > since && !cache.get('rc_' + p.id)).slice(0, RECHECK_PER_VISIT);
+    for (let i = 0; i < paid.length; i++) {
+      try { recheckPaid_(paid[i]); } catch (e) {
+        if (!(e instanceof Problem)) throw e;
+        if (e.stripe === 'resource_missing') { cache.put('rc_' + paid[i].id, '1', 21600); continue; } // made with another account
+        warnings.push(e.status === 403
+          ? 'Your Stripe key can\u2019t check for refunds and disputes yet. Make a new restricted key that also has Charges and Disputes set to Read, then connect it in the sheet (Song requests > Connect Stripe).'
+          : e.message);
+        break;
+      }
+    }
+  }
+  return { payments: paymentList_(), stripe: stripeStatus_(), warning: warnings.join(' ') };
+}
+
+/* A card payment can be refunded or disputed (a chargeback) in Stripe later on. This asks Stripe and updates the row.
+   A dispute that's still open, or that was lost, shows as Disputed; a won one goes back to Paid. */
+function recheckPaid_(p) {
+  const pi = stripe_('GET', 'payment_intents/' + encodeURIComponent(p.intent), { 'expand[]': 'latest_charge' });
+  const ch = pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+  let disputed = false;
+  if (ch && ch.disputed) {
+    const d = (stripe_('GET', 'disputes', { payment_intent: pi.id, limit: 1 }).data || [])[0];
+    disputed = !d || ['won', 'warning_closed'].indexOf(d.status) < 0;
+  }
+  const refunded = ch ? ch.amount_refunded || 0 : 0;
+  const full = !!ch && refunded > 0 && refunded >= ch.amount;
+  patchPayment_(p.id, row => {
+    const now = payStatus_(row.status);
+    if (row.intent !== p.intent || RECHECK.indexOf(now) < 0) return null;
+    const status = disputed ? 'Disputed' : full ? 'Refunded' : paidPence_(row) < pence0_(row.amount) ? 'Part paid' : 'Paid';
+    const patch = {};
+    if (status !== now) patch.status = status;
+    if (pence0_(row.refunded) !== refunded) patch.refunded = refunded ? refunded / 100 : '';
+    return Object.keys(patch).length ? patch : null;
+  });
+  CacheService.getScriptCache().put('rc_' + p.id, '1', 3600); // at most once an hour each
+}
+
+function savePayment(req) {
+  admin_(req);
+  if (!stripeKey_()) throw new Problem('Connect Stripe first.', 'nostripe');
+  return withLock_(() => {
+    const d = req.payment || {};
+    const pin = normPin_(d.pin);
+    const c = pin ? rows_(tab_('Customers')).find(x => x.pin === pin) : null;
+    if (pin && !c) throw new Problem('That customer is no longer in the sheet. Refresh and try again.', 'gone');
+    const name = c ? c.name : clip_(d.customer, 120);
+    const description = clip_(d.description, 200);
+    const due = clip_(d.due, 10);
+    if (!name) throw new Problem('Add the customer\u2019s name.');
+    if (!description) throw new Problem('Say what the payment is for.');
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Problem('That pay-by date isn\u2019t right.');
+    const id = Utilities.getUuid().replace(/-/g, '').toLowerCase(); // the link's only key, so it has to be unguessable
+    addRow_(tab_('Payments'), {
+      id: id, created: new Date(), pin: pin, customer: name, description: description,
+      amount: pence_(d.amount) / 100, due: due, status: 'Unpaid', notes: clip_(d.notes, 1000),
+    });
+    return { payment: adminPayment_(findPayment_(id)) };
+  });
+}
+
+function setPayment(req) {
+  admin_(req);
+  const to = String(req.to || '');
+  let p = findPayment_(req.id);
+  if (!p) throw new Problem('That payment is gone. Refresh.', 'gone');
+  if (to === 'refunded') {
+    if (['Paid', 'Part paid'].indexOf(payStatus_(p.status)) < 0) throw new Problem('Only a paid payment can be marked as refunded.');
+    return { payment: adminPayment_(patchPayment_(p.id, row => (['Paid', 'Part paid'].indexOf(payStatus_(row.status)) < 0 ? null : { status: 'Refunded' }))) };
+  }
+  if (to === 'accept') { // they paid less than asked, and Oliver is happy with that
+    if (payStatus_(p.status) !== 'Part paid') throw new Problem('Only a part-paid payment can be accepted.');
+    return {
+      payment: adminPayment_(patchPayment_(p.id, row => (payStatus_(row.status) !== 'Part paid' ? null : {
+        status: 'Paid', amount: paidPence_(row) / 100,
+        notes: clip_('Asked for ' + gbp_(pence0_(row.amount)) + ', accepted ' + gbp_(paidPence_(row)) + '. ' + row.notes, 1000),
+      }))),
+    };
+  }
+  if (to !== 'cancelled' && to !== 'paid') throw new Problem('Unknown change.');
+  // Close their Stripe page first, so they can't pay a link that's been cancelled or settled in cash.
+  closeCheckout_(p);
+  p = patchPayment_(p.id, row => {
+    if (row.session) throw new Problem('They\u2019ve just opened the payment page again. Try once more.', 'busy');
+    if (payStatus_(row.status) !== 'Unpaid') return null;
+    return to === 'paid' ? { status: 'Paid', method: 'Cash or bank transfer', paid: new Date() } : { status: 'Cancelled' };
+  });
+  return { payment: adminPayment_(p) };
+}
+
+function closeCheckout_(p) {
+  const got = checkPayment_(p);
+  const status = payStatus_(got.p.status);
+  if (SETTLED.indexOf(status) >= 0) throw new Problem('They\u2019ve already paid this one. Refresh to see it.', 'paid');
+  if (status === 'Processing') throw new Problem('A payment is going through on this one. Wait for it to finish.', 'processing');
+  if (status !== 'Unpaid') throw new Problem('That payment is already ' + status.toLowerCase() + '.', 'settled');
+  if (!got.open) return;
+  try { stripe_('POST', 'checkout/sessions/' + got.open.id + '/expire', {}); } catch (e) {
+    if (!(e instanceof Problem)) throw e;
+    // Usually means they paid a second ago, so look again before giving up.
+    const again = checkPayment_(findPayment_(p.id));
+    if (payStatus_(again.p.status) !== 'Unpaid') throw new Problem('They\u2019ve just paid this one. Refresh to see it.', 'paid');
+    if (again.open) throw e;
+  }
+  patchPayment_(p.id, row => (row.session === got.open.id ? { session: '' } : null));
+}
+
+/* The pay page (anyone with the link) */
+
+function paymentInfo(req) {
+  let p = linkPayment_(req);
+  if (p.session && stripeBudget_(p.id)) { // over the cap, it shows what the sheet already knows
+    try { p = checkPayment_(p).p; } catch (e) { console.error(e && e.message ? e.message : e); }
+  }
+  return { payment: publicPayment_(p) };
+}
+
+function startPayment(req) {
+  let p = linkPayment_(req);
+  if (!stripeBudget_(p.id)) throw new Problem('Too many tries for now. Wait a few minutes and try again, or message Oliver.', 'slow');
+  try {
+    const got = checkPayment_(p);
+    p = got.p;
+    if (payStatus_(p.status) !== 'Unpaid') return { payment: publicPayment_(p) };
+    const pence = pence_(p.amount);
+    if (got.open) {
+      if (got.open.amount_total === pence) return { url: got.open.url };
+      closeCheckout_(p); // the amount was changed in the sheet since they last opened it
+      p = findPayment_(p.id);
+    }
+    const params = checkoutParams_(p, pence);
+    // Pressing Pay twice sends the same idempotency key, so Stripe hands back the same page. "attempt" is the last
+    // page made, so once that one has run out the key changes and a new page gets made.
+    const s = stripe_('POST', 'checkout/sessions', params, { idempotency: digest_([form_(params), stripeKey_(), p.attempt].join('|')) });
+    p = patchPayment_(p.id, row => (payStatus_(row.status) === 'Unpaid' ? { session: s.id, attempt: s.id } : { attempt: s.id }));
+    if (p.session !== s.id) { // cancelled or settled in the meantime
+      stripe_('POST', 'checkout/sessions/' + s.id + '/expire', {});
+      return { payment: publicPayment_(p) };
+    }
+    return { url: s.url };
+  } catch (e) {
+    if (!(e instanceof Problem) || e.code === 'busy') throw e;
+    // They paid in another tab a moment ago: show that, not an error.
+    if (e.code === 'paid' || e.code === 'processing') return { payment: publicPayment_(findPayment_(p.id) || p) };
+    console.error('Payment ' + p.id.slice(0, 6) + '\u2026: ' + e.message); // the real reason is for Oliver, not the customer
+    throw new Problem('Card payments aren\u2019t working right now. Message Oliver and he\u2019ll sort it.', 'stripe');
+  }
+}
+
+function checkoutParams_(p, pence) {
+  // No customer_email here: Stripe would show it to anyone the link is forwarded to, and wouldn't let them change it.
+  return {
+    mode: 'payment',
+    submit_type: 'pay',
+    locale: 'en-GB',
+    client_reference_id: p.id,
+    success_url: PAY_PAGE + '?p=' + p.id + '&done=1',
+    cancel_url: PAY_PAGE + '?p=' + p.id,
+    'line_items[0][quantity]': 1,
+    'line_items[0][price_data][currency]': 'gbp',
+    'line_items[0][price_data][unit_amount]': pence,
+    'line_items[0][price_data][product_data][name]': clip_(p.description, 200) || 'DJ booking',
+    'payment_intent_data[description]': clip_([p.customer, p.description].filter(Boolean).join(': '), 350),
+    'metadata[payment]': p.id,
+    'payment_intent_data[metadata][payment]': p.id,
+  };
+}
+
+/* Asks Stripe about a payment and writes any news to the sheet.
+   Gives back the up-to-date row, plus the Stripe page if it's still open. */
+function checkPayment_(p) {
+  if (!p.session || SETTLED.indexOf(payStatus_(p.status)) >= 0) return { p: p, open: null };
+  let s;
+  try { s = stripe_('GET', 'checkout/sessions/' + encodeURIComponent(p.session), { 'expand[]': 'payment_intent' }); } catch (e) {
+    // Made with a different key, so the key connected now can't see it.
+    if (e instanceof Problem && e.stripe === 'resource_missing' && payStatus_(p.status) === 'Unpaid') {
+      // A test page can't take real money, so it can be forgotten.
+      if (/^cs_test_/.test(p.session)) return { p: patchPayment_(p.id, row => (row.session === p.session ? { session: '' } : null)), open: null };
+      // A live one might still be paid. Forgetting it here would mean the money arrives unseen and they get asked twice.
+      throw new Problem((p.customer || 'A customer') + '\u2019s payment link is paused, because it has a live Stripe page that the key you\u2019ve connected can\u2019t see. ' +
+        'Connect the key it was made with again. If that key is gone, check Stripe for the payment, wait a day for the page to run out, then clear the payment\u2019s \u201cStripe page open\u201d cell in the sheet.', 'stripe');
+    }
+    throw e;
+  }
+  if (s.client_reference_id !== p.id || s.currency !== 'gbp') throw new Problem('The Stripe page in the sheet belongs to a different payment (' + p.customer + '). Clear its "Stripe page open" cell.', 'stripe');
+  const pi = s.payment_intent && typeof s.payment_intent === 'object' ? s.payment_intent : {};
+  if (s.payment_status === 'paid') {
+    // The amount asked for stays as it was. If a Stripe page opened before the amount went up gets paid, it's Part paid.
+    return {
+      p: patchPayment_(p.id, row => (SETTLED.indexOf(payStatus_(row.status)) >= 0 ? null : {
+        status: s.amount_total < pence0_(row.amount) ? 'Part paid' : 'Paid',
+        method: s.livemode ? 'Stripe' : 'Stripe (test)', paidAmount: s.amount_total / 100,
+        paid: pi.created ? new Date(pi.created * 1000) : new Date(), intent: pi.id || '',
+      })),
+      open: null,
+    };
+  }
+  if (s.status === 'open') return { p: p, open: s };
+  // Finished but not paid: a slow method like a bank debit is on its way, or it bounced.
+  const bounced = ['requires_payment_method', 'canceled'].indexOf(pi.status) >= 0;
+  const patch = s.status === 'complete' && !bounced ? { status: 'Processing', intent: pi.id || '' } : { status: 'Unpaid', session: '' };
+  return {
+    p: patchPayment_(p.id, row => (row.session === p.session && ['Unpaid', 'Processing'].indexOf(payStatus_(row.status)) >= 0 ? patch : null)),
+    open: null,
+  };
+}
+
+// Finds the row again inside the lock, since rows can move while Stripe is answering.
+function patchPayment_(id, makePatch) {
+  return withLock_(() => {
+    const t = tab_('Payments');
+    const row = rows_(t).find(x => x.id === id);
+    if (!row) throw new Problem('That payment is no longer in the sheet.', 'gone');
+    const patch = makePatch(row);
+    if (patch) updateRow_(t, row, patch);
+    return row;
+  });
+}
+
+function findPayment_(id) {
+  return rows_(tab_('Payments')).find(x => x.id && x.id === String(id || '')) || null;
+}
+
+function linkPayment_(req) {
+  const id = String(req.id || '');
+  const p = /^[a-f0-9]{32}$/.test(id) ? findPayment_(id) : null;
+  if (!p) throw new Problem('That payment link isn\u2019t right. Check the message from Oliver, or ask him for a new one.', 'nolink');
+  return p;
+}
+
+function publicPayment_(p) {
+  const status = payStatus_(p.status);
+  return {
+    first: String(p.customer || '').trim().split(/\s+/)[0] || '',
+    description: p.description, amount: money_(p.amount), due: p.due, status: status, paid: p.paid,
+    paidAmount: SETTLED.indexOf(status) >= 0 ? paidPence_(p) / 100 : 0,
+    // Once paid, what counts is how it was paid, not which key is connected now.
+    test: SETTLED.indexOf(status) >= 0 ? /test/i.test(String(p.method || '')) : stripeStatus_().test,
+  };
+}
+
+function adminPayment_(p) {
+  const status = payStatus_(p.status);
+  const o = Object.assign({}, p, {
+    amount: money_(p.amount), status: status, link: PAY_PAGE + '?p=' + p.id,
+    paidAmount: SETTLED.indexOf(status) >= 0 ? paidPence_(p) / 100 : 0, refunded: pence0_(p.refunded) / 100,
+  });
+  delete o._row; delete o.session; delete o.attempt;
+  return o;
+}
+
+function paymentList_() {
+  return rows_(tab_('Payments')).filter(p => p.id).map(adminPayment_).reverse();
+}
+
+function payStatus_(v) {
+  const s = String(v || '').trim().toLowerCase();
+  if (!s) return 'Unpaid';
+  // Anything unexpected typed into the sheet counts as cancelled, so it can't be paid by accident.
+  return PAY_STATUSES.find(x => x.toLowerCase() === s) || 'Cancelled';
+}
+
+function money_(v) {
+  const n = Number(String(v === undefined || v === null ? '' : v).replace(/[\u00a3,\s]/g, ''));
+  return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+
+// Pounds in a cell, as whole pence (0 if blank). Sums and comparisons use these, since 1.10 * 100 isn't quite 110.
+function pence0_(v) { return Math.round(money_(v) * 100); }
+
+// What came in, in pence. Rows from before the "Amount paid" column was added count as paid in full.
+function paidPence_(p) {
+  return p.paidAmount === '' || p.paidAmount === undefined || p.paidAmount === null ? pence0_(p.amount) : pence0_(p.paidAmount);
+}
+
+function gbp_(pence) { return '\u00a3' + (pence / 100).toFixed(2).replace(/\.00$/, ''); }
+
+// Counts a pay-page call that may ask Stripe something. False once this link, or everyone together, is over the cap.
+function stripeBudget_(id) {
+  const cache = CacheService.getScriptCache();
+  const one = 'sb_' + id;
+  const got = cache.getAll([one, 'sb_all']);
+  const n = Number(got[one] || 0);
+  const all = Number(got.sb_all || 0);
+  if (n >= PUBLIC_STRIPE.link || all >= PUBLIC_STRIPE.all) return false;
+  const next = {};
+  next[one] = String(n + 1);
+  next.sb_all = String(all + 1);
+  cache.putAll(next, 21600);
+  return true;
+}
+
+function pence_(v) {
+  const n = Math.round(money_(v) * 100);
+  if (n < 100) throw new Problem('The amount has to be at least \u00a31.');
+  if (n > PAY_MAX * 100) throw new Problem('That\u2019s more than \u00a3' + PAY_MAX + '. Check the amount.');
+  return n;
+}
+
+// patch is the change to make, or a function that gives it for each payment
+function movePayments_(oldPin, patch) {
+  const t = tab_('Payments');
+  rows_(t).filter(p => p.pin && p.pin === oldPin).forEach(p => updateRow_(t, p, typeof patch === 'function' ? patch(p) : patch));
+}
+
+/* Stripe itself */
+
+function stripeKey_() { return PropertiesService.getScriptProperties().getProperty('STRIPE_KEY') || ''; }
+
+function stripeStatus_() {
+  const key = stripeKey_();
+  return { connected: !!key, test: /^.k_test_/.test(key) };
+}
+
+// The key can only be set from inside the Google Sheet, which needs Oliver's Google login. If the admin page could do
+// it, anyone who got hold of the admin password could point every payment link at their own Stripe account.
+function connectStripe() {
+  const ui = SpreadsheetApp.getUi();
+  const res = ui.prompt('Connect Stripe', 'Paste your restricted key (it starts rk_test_ or rk_live_).', ui.ButtonSet.OK_CANCEL);
+  if (res.getSelectedButton() !== ui.Button.OK) return;
+  try {
+    const stuck = setStripeKey_(clip_(res.getResponseText(), 300));
+    ui.alert((stripeStatus_().test ? 'Connected in test mode. No real money will move.' : 'Connected. Payment links now take real money.') + stuckText_(stuck));
+  } catch (e) {
+    if (!(e instanceof Problem)) throw e;
+    ui.alert('Not connected. ' + e.message);
+  }
+}
+
+function disconnectStripe() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('Disconnect Stripe?', 'Links you\u2019ve sent will stop taking payments until you connect again.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+  const stuck = stripeKey_() ? closeOpenPages_() : 0;
+  PropertiesService.getScriptProperties().deleteProperty('STRIPE_KEY');
+  ui.alert('Disconnected. Any Stripe payment pages customers had open have been closed.' + stuckText_(stuck));
+}
+
+function stuckText_(n) {
+  return n ? '\n\n' + n + ' payment link' + (n === 1 ? '' : 's') + ' had a Stripe page that couldn\u2019t be closed. ' +
+    'If a customer pays one, the money still reaches Stripe, but it may not show here: check Stripe\u2019s Payments list for the next day.' : '';
+}
+
+function setStripeKey_(key) {
+  if (/^sk_live_/.test(key)) throw new Problem('That\u2019s your full secret key, which can also send refunds and payouts. Make a restricted key instead (it starts rk_live_).');
+  if (/^pk_/.test(key)) throw new Problem('That\u2019s the publishable key. You need a restricted key (it starts rk_live_ or rk_test_).');
+  if (!/^(rk_live|rk_test|sk_test)_\w+$/.test(key)) throw new Problem('That doesn\u2019t look like a Stripe key. It starts rk_live_ or rk_test_.');
+  // Try everything the payments need, so a missing permission shows up now and not on a customer.
+  const s = stripe_('POST', 'checkout/sessions', checkoutParams_({ id: 'connection-check', description: 'Connection check' }, 100), { key: key });
+  stripe_('GET', 'checkout/sessions/' + s.id, { 'expand[]': 'payment_intent' }, { key: key });
+  stripe_('GET', 'payment_intents', { limit: 1 }, { key: key });
+  stripe_('GET', 'charges', { limit: 1 }, { key: key });  // refunds
+  stripe_('GET', 'disputes', { limit: 1 }, { key: key }); // chargebacks
+  stripe_('POST', 'checkout/sessions/' + s.id + '/expire', {}, { key: key });
+  // Close the pages the old key made before swapping, since the new key may not be able to see them.
+  const old = stripeKey_();
+  const stuck = old && old !== key ? closeOpenPages_() : 0;
+  PropertiesService.getScriptProperties().setProperty('STRIPE_KEY', key);
+  return stuck;
+}
+
+// Closes every Stripe page a customer has open, using the key connected now. Gives back how many couldn't be closed.
+function closeOpenPages_() {
+  let stuck = 0;
+  rows_(tab_('Payments')).filter(p => p.id && p.session && payStatus_(p.status) === 'Unpaid').forEach(p => {
+    try { closeCheckout_(p); } catch (e) {
+      if (!(e instanceof Problem)) throw e;
+      if (['paid', 'processing', 'settled'].indexOf(e.code) < 0) stuck++; // ones that turned out to be paid are fine
+    }
+  });
+  return stuck;
+}
+
+function stripe_(method, path, params, opt) {
+  const key = (opt && opt.key) || stripeKey_();
+  if (!key) throw new Problem('Connect Stripe first.', 'nostripe');
+  const opts = {
+    method: method === 'GET' ? 'get' : 'post', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + key, 'Stripe-Version': STRIPE_VERSION },
+  };
+  if (opt && opt.idempotency) opts.headers['Idempotency-Key'] = opt.idempotency;
+  let url = 'https://api.stripe.com/v1/' + path;
+  if (method === 'GET') url += '?' + form_(params);
+  else { opts.contentType = 'application/x-www-form-urlencoded'; opts.payload = form_(params); }
+  let res;
+  try { res = UrlFetchApp.fetch(url, opts); } catch (e) { throw new Problem('Couldn\u2019t reach Stripe. Try again in a minute.', 'stripe'); }
+  let body;
+  try { body = JSON.parse(res.getContentText()); } catch (e) { body = null; }
+  if (!body) throw new Problem('Stripe sent back something unexpected (' + res.getResponseCode() + ').', 'stripe');
+  if (body.error) {
+    const p = new Problem('Stripe said: ' + (body.error.message || 'unknown error'), 'stripe');
+    p.stripe = body.error.code || '';
+    p.status = res.getResponseCode(); // 403 means the key is missing a permission
+    throw p;
+  }
+  return body;
+}
+
+function form_(params) {
+  return Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+}
+
+function digest_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
+    .slice(0, 12).map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+
 /* ---------- sheet menu (run from inside the Google Sheet) ---------- */
 
 function onOpen() {
@@ -697,6 +1204,9 @@ function onOpen() {
     .addItem('Set up the sheet', 'setupSheet')
     .addItem('Set admin password', 'setAdminPassword')
     .addItem('Give PINs to new customers', 'givePins')
+    .addSeparator()
+    .addItem('Connect Stripe', 'connectStripe')
+    .addItem('Disconnect Stripe', 'disconnectStripe')
     .addToUi();
 }
 
@@ -705,17 +1215,19 @@ function setupSheet() {
   Object.keys(SCHEMA).forEach(name => setupTab_(ss, name));
   const blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
-  ss.toast('Customers, Requests, Library, Campaigns and Groups tabs are ready.', 'Song requests');
+  ss.toast('Customers, Requests, Library, Campaigns, Groups and Payments tabs are ready.', 'Song requests');
 }
 
 function setAdminPassword() {
   const ui = SpreadsheetApp.getUi();
-  const res = ui.prompt('Admin password', 'Type the password you will use on the admin page (6 characters or more).', ui.ButtonSet.OK_CANCEL);
+  const res = ui.prompt('Admin password', 'Type the password you will use on the admin page (12 characters or more). Three random words work well.', ui.ButtonSet.OK_CANCEL);
   if (res.getSelectedButton() !== ui.Button.OK) return;
   const pw = res.getResponseText().trim();
-  if (pw.length < 6) { ui.alert('Use at least 6 characters.'); return; }
-  PropertiesService.getScriptProperties().setProperty('ADMIN_PASSWORD', pw);
-  ui.alert('Saved. Use this password to log in to the admin page.');
+  if (pw.length < 12) { ui.alert('Use at least 12 characters.'); return; }
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('ADMIN_PASSWORD', pw);
+  props.deleteProperty('ADMIN_DEVICES'); // a new password starts the list of known devices again
+  ui.alert('Saved. Use this password to log in to the admin page. You\u2019ll need to log in again on each device.');
 }
 
 function givePins() {
@@ -747,6 +1259,8 @@ function formatRows_(t, start, count) {
     const r = t.sh.getRange(start, t.cols[key] + 1, count, 1);
     if (kind === 'text') r.setNumberFormat('@');
     else if (kind === 'when') r.setNumberFormat('d mmm yyyy, hh:mm');
+    else if (kind === 'money') r.setNumberFormat('\u00a3#,##0.00');
+    else if (kind === 'paystatus') r.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(PAY_STATUSES, true).setAllowInvalid(true).build());
     else if (kind === 'check') r.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
     else if (kind === 'type') r.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(Object.keys(TYPES).map(k => TYPES[k]), true).setAllowInvalid(true).build());
     else if (kind === 'status') r.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).setAllowInvalid(true).build());
@@ -810,6 +1324,7 @@ function updateRow_(t, rowObj, patch) {
 function renameInRequests_(oldPin, newPin, name) {
   const t = tab_('Requests');
   rows_(t).filter(r => r.pin === oldPin).forEach(r => updateRow_(t, r, { pin: newPin, customer: name }));
+  // Payments are left alone here: customers rename themselves through this too, and mustn't be able to change your records.
 }
 
 function fillMissingPins_() {
@@ -860,14 +1375,15 @@ function withLock_(fn) {
   try { return fn(); } finally { lock.releaseLock(); }
 }
 
-function guard_(kind) {
-  const n = Number(CacheService.getScriptCache().get('fails_' + kind) || 0);
+// "device" gives a device that has logged in before a count of its own (see admin_).
+function guard_(kind, device) {
+  const n = Number(CacheService.getScriptCache().get('fails_' + kind + (device ? '_' + device : '')) || 0);
   if (n >= FAIL_LIMIT[kind]) throw new Problem('Too many wrong tries. Wait 10 minutes, then try again.', 'locked');
 }
 
-function fail_(kind) {
+function fail_(kind, device) {
   const cache = CacheService.getScriptCache();
-  const key = 'fails_' + kind;
+  const key = 'fails_' + kind + (device ? '_' + device : '');
   cache.put(key, String(Number(cache.get(key) || 0) + 1), 600);
 }
 
